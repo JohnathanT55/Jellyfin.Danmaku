@@ -69,7 +69,11 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual((self.out / name).read_bytes(), blob)
             self.assertEqual((self.out / (name + ".sha256")).read_bytes(),
                              f"{hashlib.sha256(blob).hexdigest()}  {name}\n".encode())
-        self.assertEqual(len(list(self.out.iterdir())), 6)
+        self.assertEqual(len(list(self.out.iterdir())), 7)
+        self.assertEqual(plugin["imageUrl"],
+                         f"https://github.com/{self.repo}/releases/download/v0.4.1/danmaku-rooftop.jpg")
+        self.assertEqual((self.out / "danmaku-rooftop.jpg").read_bytes(), manifest.COVER.read_bytes())
+        self.assertTrue(all("imageUrl" not in row for row in plugin["versions"]))
 
     def test_migrate_primary_history_without_duplicate_version(self):
         previous = self.root / "previous.json"

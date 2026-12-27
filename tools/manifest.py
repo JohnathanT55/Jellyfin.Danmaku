@@ -12,6 +12,7 @@ from zipfile import BadZipFile, ZipFile
 
 GUID = "6622d11b-15b9-4bef-aa3d-9f7bd500b62d"
 NAME = "Danmaku"
+COVER = Path(__file__).resolve().parents[1] / "docs/images/danmaku-rooftop.jpg"
 DLL = "Jellyfin.Plugin.Danmaku.dll"
 ABI = "12.0.0.0"
 LEGACY_ABI = "10.11.0.0"
@@ -138,7 +139,13 @@ def build(archive, legacy_archive, repo, notes, output, previous=None, published
         require(not target.exists() or target.read_bytes() == blob, "Output already contains a different ZIP")
         assets[target] = blob
 
+    # The catalog supplies the cover separately from the versioned plugin ZIPs.
+    tag = current.rsplit(".", 1)[0]
+    info["imageUrl"] = f"https://github.com/{repo}/releases/download/v{tag}/{COVER.name}"
+    cover = COVER.read_bytes()
+    require(cover.startswith(b"\xff\xd8\xff") and cover.endswith(b"\xff\xd9"), "Invalid JPEG cover")
     output.mkdir(parents=True, exist_ok=True)
+    (output / COVER.name).write_bytes(cover)
     for target, blob in assets.items():
         target.write_bytes(blob)
         digest = hashlib.sha256(blob).hexdigest()

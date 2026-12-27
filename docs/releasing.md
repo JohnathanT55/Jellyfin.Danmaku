@@ -33,13 +33,15 @@ python tools/check_selection.py $out --version $v --repo $repo
 
 ## 发布
 
+插件目录的封面来自清单顶层的 `imageUrl`。生成器会将 `docs/images/danmaku-rooftop.jpg` 复制到发布目录，与 ZIP 一同上传。更换封面时使用新的文件名，并同步更新生成器、测试和发布命令，避免客户端沿用已缓存的同名图片。
+
 核对工作区、提交和 GitHub Actions 结果。发布后不要替换同版本 ZIP。两个清单文件都要上传，以便已有订阅继续通过 `releases/latest/download/` 更新。
 
 ```powershell
 gh release create "v$v" --repo $repo --target (git rev-parse HEAD) --latest `
     --title "Jellyfin 在线弹幕 $v" --notes-file $notes `
     "$out/$zip" "$out/$zip.sha256" "$out/$legacy" "$out/$legacy.sha256" `
-    "$out/manifest.json" "$out/manifest-10.11.json"
+    "$out/danmaku-rooftop.jpg" "$out/manifest.json" "$out/manifest-10.11.json"
 ```
 
 发布后用匿名请求核对两个订阅入口、ZIP 下载地址及摘要。按[实播验收](acceptance.md)检查插件安装、设置保留、权限及播放。

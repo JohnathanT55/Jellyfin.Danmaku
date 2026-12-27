@@ -1,4 +1,4 @@
-# Jellyfin 在线弹幕
+# <img src="docs/images/danmaku.svg" width="42" height="42" align="center" alt=""> Jellyfin 在线弹幕
 
 在 Jellyfin 自带的 Web 播放器里看弹幕。管理员配置一次，能播放所选媒体库的用户就可以用。支持 [LogVar / danmu_api](https://github.com/huangxd-/danmu_api)、[御坂网络](https://github.com/l429609201/misaka_danmu_server) 和弹弹 play 兼容接口。
 

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" width="720" height="720" role="img" aria-labelledby="title">
+  <title id="title">Danmaku</title>
+  <defs>
+    <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="140" y1="247" x2="665" y2="478">
+      <stop offset="0" stop-color="#00efe7"/>
+      <stop offset="0.32" stop-color="#14baff"/>
+      <stop offset="0.68" stop-color="#636dfa"/>
+      <stop offset="1" stop-color="#c725ff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" fill-rule="evenodd" d="
+    M 344 151 H 505 A 185 185 0 0 1 505 521
+    H 355 L 282 567 Q 267 576 270 559 L 290 440 H 55
+    A 25 25 0 0 1 55 390 H 297 A 22 22 0 0 0 297 346
+    H 124 A 25 25 0 0 1 124 296 H 306 A 22 22 0 0 0 306 252
+    H 192 A 25 25 0 0 1 192 202 H 293 A 51 51 0 0 1 344 151 Z
+    M 436 269 Q 436 244 458 256 L 578 325 Q 598 337 578 349
+    L 458 418 Q 436 430 436 405 Z" />
+</svg>
