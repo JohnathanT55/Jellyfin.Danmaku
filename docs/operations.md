@@ -1,59 +1,55 @@
 # 安装、升级和回退
 
-**Jellyfin 在线弹幕** 在插件列表中叫 **Danmaku**，设置入口叫 **在线弹幕**。已验证 Jellyfin Server 12.4.0 自带的 Web 播放器。请用管理员账号安装，普通用户只需有相应视频的播放权限。独立 Web 前端、原生客户端和投屏接收端不在验证范围内。[Emby 兼容性](emby.md)另有说明。
+在插件列表中查找 **Danmaku**，安装后从控制台打开 **在线弹幕**。本插件适用于 Jellyfin Server 自带的 Web 播放器。
 
 ## 从 Jellyfin 插件存储库安装
 
-1. 打开 **控制台 → 插件 → 管理存储库**，点 **＋** 新建存储库。
-2. 名称可填 `Jellyfin 在线弹幕`。在 **存储库 URL** 中粘贴下列地址中的一个，保存并确认信任该来源。
-3. 返回 **插件**，点 **查看所有插件**，找到 **Danmaku**，确认来自刚添加的存储库，再点击安装。
-4. 等安装完成，在无人播放时重启 Jellyfin 服务。重新打开 **控制台 → 插件**，确认 **Danmaku** 已启用，然后按下方步骤配置。
+1. 打开 **控制台 → 插件 → 管理存储库 → ＋**。
+2. 名称填 `Jellyfin 在线弹幕`，按下表选择服务器对应的存储库 URL，保存。
+3. 在 **插件 → 查看所有插件** 里安装 **Danmaku**，等待完成后重启 Jellyfin。
 
-**GitHub 直连，推荐**
+| 服务器 | 存储库 URL | 手动安装包 |
+| --- | --- | --- |
+| 12.x | `https://github.com/JohnathanT55/Jellyfin.Danmaku/releases/latest/download/manifest.json` | `Danmaku_0.4.0.0.zip` |
+| 10.11.x 预览 | `https://github.com/JohnathanT55/Jellyfin.Danmaku/releases/latest/download/manifest-10.11.json` | `Danmaku_10.11_0.4.0.0.zip` |
 
-```text
-https://github.com/JohnathanT55/Jellyfin.Danmaku/releases/latest/download/manifest.json
-```
-
-**国内网络可选，第三方加速**
-
-```text
-https://ghfast.top/https://github.com/JohnathanT55/Jellyfin.Danmaku/releases/latest/download/manifest_cn.json
-```
-
-两个地址发布同一插件，选一个即可。请以 **Jellyfin 服务器** 的网络为准。加速地址的清单和安装包都经过第三方 ghfast，可能滞后或暂时不可用。仅在信任该服务时使用，也可以改为手动安装。
+同一台服务器只添加对应的一个地址。详见[版本验证记录](compatibility.md)。
 
 ## 第一次使用
 
 1. 打开 **控制台 → 在线弹幕**，勾选 **启用弹幕服务** 和 **在 Web 播放器显示**，至少选择一个媒体库。
 2. 在 **弹幕来源** 中添加并启用至少一个可用的在线服务，分别填写服务基础地址和客户端令牌。点 **测试连接**，再选为首选服务。插件不附带弹幕服务账号。具体填写方式见[来源配置示例](guide.md)。
-3. 首次使用没有分集绑定时，建议勾选 **自动匹配未绑定的普通剧集** 和 **启用在线搜索和临时切源**。这样正片能自动查找，也能手动为电影或特别篇选集。自动查询会将片名发给所选服务。
+3. 首次配置默认勾选 **播放时自动匹配普通剧集** 和 **开启播放器搜索和切源**。这样正片能自动查找，也能手动为电影或特别篇选集。自动查询会将片名发给所选服务。
 4. 点 **保存设置**，确认 **Web 适配已就绪**。强制刷新浏览器，播放所选库的一集正片，在控制条上点 **弹**。如果没匹配到，在 **来源** 页手动搜索。无需导入历史清单。
 
 ## 从发布页手动安装
 
-存储库不可用时，从 [GitHub Releases](https://github.com/JohnathanT55/Jellyfin.Danmaku/releases) 下载对应版本的 ZIP 和校验文件。以 0.3.0.0 为例，应选择 `Danmaku_0.3.0.0.zip` 和 `Danmaku_0.3.0.0.zip.sha256`。GitHub 自动生成的 `Source code` 压缩包只含源码。
+存储库不可用时，从 [GitHub Releases](https://github.com/JohnathanT55/Jellyfin.Danmaku/releases) 下载对应版本的 ZIP 和校验文件。以 Jellyfin 12.x 和插件 0.4.0.0 为例，应选择 `Danmaku_0.4.0.0.zip` 和 `Danmaku_0.4.0.0.zip.sha256`。GitHub 自动生成的 `Source code` 压缩包只含源码。
 
 1. 将两个文件放在同一目录，按下方命令核对 SHA-256。校验值不一致时停止安装，重新从可信来源下载。
-2. 确认 Jellyfin 的插件目录和写入权限，等无人播放后停止服务。在插件目录中新建 `Danmaku_0.3.0.0` 文件夹。实际使用其他版本时，将文件名和目录名中的版本号一起替换。
-3. 解压 ZIP。`Jellyfin.Plugin.Danmaku.dll` 与 `meta.json` 应直接位于该版本文件夹内，避免再嵌套一层。Docker 常见容器内路径为 `/config/plugins/Danmaku_0.3.0.0/`，修改宿主机文件时请先确认 `/config` 的挂载位置。其他平台请参考 [Jellyfin 插件目录说明](https://jellyfin.org/docs/general/server/plugins/)。
+2. 确认 Jellyfin 的插件目录和写入权限，等无人播放后停止服务。在插件目录中新建 `Danmaku_0.4.0.0` 文件夹。实际使用其他版本时，将文件名和目录名中的版本号一起替换。
+3. 解压 ZIP。`Jellyfin.Plugin.Danmaku.dll` 与 `meta.json` 应直接位于该版本文件夹内，避免再嵌套一层。Docker 常见容器内路径为 `/config/plugins/Danmaku_0.4.0.0/`，修改宿主机文件时请先确认 `/config` 的挂载位置。其他平台请参考 [Jellyfin 插件目录说明](https://jellyfin.org/docs/general/server/plugins/)。
 4. 启动 Jellyfin，确认插件版本并按上方步骤配置。管理员无需在服务器安装开发环境。要自行编译，请看[构建与发布](releasing.md)。
 
 **Linux** 在下载目录执行，确认结果为 `OK`。
 
 ```sh
-sha256sum -c Danmaku_0.3.0.0.zip.sha256
+sha256sum -c Danmaku_0.4.0.0.zip.sha256
 ```
 
 **Windows PowerShell** 在下载目录执行，确认结果为 `True`。
 
 ```powershell
-$zip = 'Danmaku_0.3.0.0.zip'
+$zip = 'Danmaku_0.4.0.0.zip'
 $expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]
 (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -eq $expected
 ```
 
 ## 升级已有安装
+
+**Jellyfin 从 10.11 升到 12**　先备份数据目录和密钥，移除 10.11 专用订阅，按照 [Jellyfin 升级说明](https://jellyfin.org/posts/jellyfin-release-12.0/) 在升级前卸载旧插件，升级后添加 12.x 订阅重新安装。两个包的插件版本号相同，使用的服务端程序集不同。
+
+**同一代服务器内更新**
 
 - **旧版自编包用户** 首次切换到仓库版时，请先添加存储库，再在 **Danmaku** 的插件详情页手动选择新版安装并重启。旧包设置了 `autoUpdate=false`，[Jellyfin 的自动更新任务](https://github.com/jellyfin/jellyfin/blob/v12.4/Emby.Server.Implementations/Updates/InstallationManager.cs#L457-L483) 会跳过它。仅添加存储库不会让旧包自动升级。
 - **从 0.3.0.0 起**，发布包启用 `autoUpdate`。保留可用的存储库，Jellyfin 才能通过插件更新任务发现后续兼容版本。安装更新后按提示重启服务，再强制刷新浏览器。

@@ -3,7 +3,7 @@
 // Only exercise the configuration UI. Never forward a sample provider or save to the server.
 module.exports = async function firstRun({page, base, check}) {
     const sample = {
-        revision:1, bindingRevision:0, providers:[], version:'0.3.0.0', states:{}, count:0, web:'disabled',
+        revision:0, bindingRevision:0, providers:[], version:'0.4.0.0', states:{}, count:0, web:'disabled',
         libraries:[{id:'11111111111111111111111111111111',name:'动画剧集'},
                    {id:'22222222222222222222222222222222',name:'动画电影'}],
         options:{libraries:[],primary:'00000000-0000-0000-0000-000000000000',defaults:{showFixed:true,blockOrigins:0}}
@@ -22,7 +22,8 @@ module.exports = async function firstRun({page, base, check}) {
     const view = page.locator('#jfDanmakuConfig:visible');
     const el = name => view.locator('[data-el="'+name+'"]');
     await el('welcome').waitFor({state:'visible'});
-    for (const k of ['enabled','webEnabled','autoSearch','allowUserSearch']) await el(k).check();
+    check(await el('autoSearch').isChecked() && await el('allowUserSearch').isChecked(), 'Missing first-use defaults');
+    for (const k of ['enabled','webEnabled']) await el(k).check();
     await el('save').click();
     await el('feedback').filter({hasText:'至少选一个媒体库'}).waitFor();
     await el('libraries').locator('input').first().check();
@@ -33,6 +34,7 @@ module.exports = async function firstRun({page, base, check}) {
     const kind = view.locator('.dk-kind'), name = view.locator('.dk-name');
     await kind.selectOption('logvar');
     check(await name.inputValue() === 'LogVar', 'Did not suggest provider name');
+    check(await view.locator('.dk-token').getAttribute('placeholder') === '没有令牌可留空', 'Incorrect LogVar guidance');
     await name.fill('备用');
     await kind.selectOption('dandan');
     check(await name.inputValue() === '备用', 'Overwrote custom name');

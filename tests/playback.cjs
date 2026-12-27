@@ -51,12 +51,13 @@ async function main() {
         args:['--mute-audio','--disable-sync','--disable-background-networking']});
     const context = await browser.newContext({viewport:{width:1440,height:900}, locale:'zh-CN', serviceWorkers:'block'});
     const page = await context.newPage();
-    page.setDefaultTimeout(18000);
+    page.setDefaultTimeout(arg('--public') ? 45000 : 18000);
     let auth, loggedIn = false, successful = false, bridgeHits = 0, crossOrigin = 0, searches = 0;
     const routes = [];
     let adminRequests = 0;
     const fallback = arg('--without-bridge');
     const manualSearch = arg('--manual-logvar');
+    check(!arg('--reuse-preview') || manualSearch, 'Use --reuse-preview with --manual-logvar');
     const delayed = arg('--late-bridge');
     let releaseRenderer;
     const canLoad = new Promise(resolve => { releaseRenderer = resolve; });
@@ -87,7 +88,10 @@ async function main() {
                     if (/\/Danmaku\/|\/api\/v2\//i.test(u.pathname)) crossOrigin++;
                     return route.abort();
                 }
-                if (/\/Danmaku\/Admin(?:\/|$)/i.test(u.pathname)) adminRequests++;
+                if (/\/Danmaku\/Admin(?:\/|$)/i.test(u.pathname)) {
+                    adminRequests++;
+                    if (arg('--reuse-preview') && req.method()==='PUT') return route.abort();
+                }
                 if (/\/Danmaku\/Items\/[^/]+\/Search$/i.test(u.pathname)) searches++;
                 if (/\/Sessions\/Playing(?:\/|$)/i.test(u.pathname) && req.method() === 'POST')
                     return route.fulfill({status:204});
@@ -121,7 +125,7 @@ async function main() {
         await page.waitForFunction(() =>
             [...document.querySelectorAll('input[type=password],.btnManualLogin,.btnManual,#btnManual,button')]
                 .some(el => el.getClientRects().length && (el.matches('input[type=password]') ||
-                    /手动|手動|Manual/.test(el.textContent))), null,{timeout:30000,polling:200});
+                    /手动|手動|Manual/.test(el.textContent))), null,{timeout:arg('--public')?60000:30000,polling:200});
         if (!await name.isVisible() && await manual.isVisible()) await manual.click();
         phase = 'username input';
         await name.waitFor({state:'visible'});
@@ -417,6 +421,39 @@ async function main() {
                 const chosen=await temporary.json();
                 check(chosen.status==='temporary' && chosen.provider===providerName && chosen.lines.length>0,'Manual comments missing');
                 await page.waitForFunction(t=>document.querySelector('[data-a=sources]')?.value==='ticket='+t,matches[0].ticket);
+                if (arg('--reuse-preview')) {
+                    phase='player season confirmation';
+                    check(admin && matches[0].canReuse, 'Expected an eligible admin season choice');
+                    const reuse=control('reuse');
+                    await reuse.waitFor({state:'visible'});
+                    let intercepted=0;
+                    const proxy=async route=>{
+                        intercepted++;
+                        const body=route.request().postDataJSON();
+                        check(route.request().method()==='PUT' && Object.keys(body).length===1 &&
+                            body.ticket===matches[0].ticket,'Unexpected season payload');
+                        const target=new URL(route.request().url());
+                        check(target.origin===url.origin && target.pathname.endsWith('/SeasonChoice'), 'Wrong preview endpoint');
+                        target.searchParams.set('preview','true');
+                        const reply=await route.fetch({url:target.href, maxRedirects:0, timeout:45000});
+                        const verified=await reply.json();
+                        check(reply.ok() && verified.verified && !verified.saved && verified.libraryCount===0,
+                            'Live server rejected the LogVar season preview');
+                        await route.fulfill({json:{saved:true}});
+                    };
+                    const pattern='**/Danmaku/Admin/Items/*/SeasonChoice';
+                    await page.route(pattern,proxy);
+                    try {
+                        page.once('dialog', d=>d.dismiss());
+                        await reuse.click();
+                        check(intercepted===0 && await reuse.isVisible(), 'Cancel changed the season');
+                        page.once('dialog', d=>d.accept());
+                        await reuse.click();
+                        await control('searchNote').filter({hasText:'已记住本季来源'}).waitFor({timeout:50000});
+                        check(intercepted===1,'Expected only one intercepted save');
+                    } finally {await page.unroute(pattern,proxy);}
+                    console.log('player season rule, confirmation and cancellation OK (server preview only)');
+                }
                 await control('providers').selectOption({index:labels.findIndex(label=>label!==providerName)});
                 check(!await control('choices').locator('option').count(),'Stale providers still visible');
                 const [reset] = await Promise.all([

@@ -44,19 +44,20 @@ Jellyfin Web
 | `GET Items/{id}/Comments` | 通过 `index` 取已绑定来源。支持 `mediaSourceId` 检查、`local=true` 或 `ticket` 临时选集 |
 | `GET Chinese/simplified`、`GET Chinese/traditional` | 有播放权限的用户可按需获取嵌入的 OpenCC 字符和词组字典，由浏览器本地转换 |
 | `GET Items/{id}/Search?providerId=…` | 保留旧请求方式，当前作品名搜索，最多返回 250 个临时候选 |
-| `POST Items/{id}/Search` | `providerId` 及 `keyword`。关键词为 null 时请求本集匹配，手输关键词只列候选。响应包含 `items` 和 `partial`。按 `row` 分组，记录包括分集号、标题、轨道、临时凭据和 `recommended` |
+| `POST Items/{id}/Search` | `providerId` 及 `keyword`。关键词为 null 时请求本集匹配，手输关键词只列候选。响应包含 `items`、`partial` 和本次忽略的御坂未入库分集数量 `notInLibrary`。按 `row` 分组，记录包括分集号、标题、轨道、临时凭据、是否可沿用到本季以及 `recommended` |
 | `POST Items/{id}/Bilibili` | `providerId`、`video` 和可选 `direct`。规范化为 BV 或 ep，返回本次使用的短效凭据。直读限 BV，沿用全服在线搜索开关和视频播放权限 |
 | `GET Admin`、`PUT Admin` | 获取管理配置、状态与库，按当前 revision 保存，不枚举账号 |
 | `POST Admin/Providers/Test` | 由 Jellyfin 服务器按待保存的配置发起连接验证 |
 | `GET Admin/Search` | 管理员按 `providerId`、`keyword` 查找可绑定的集 |
 | `GET Admin/Items/{id}`、`PUT Admin/Items/{id}` | 查询视频指纹和绑定，提交一条共享更改 |
 | `PUT Admin/Items/{id}/Season`、`DELETE Admin/Items/{id}/Season?revision=…` | 管理员使用配置版本设置或移除同系列同季的来源规则。保存前重新查询并验证选集 |
+| `PUT Admin/Items/{id}/SeasonChoice` | 管理员用 `ticket` 沿用当前播放器候选。服务端校验账号、视频、季集、配置版本，再向上游核对。`?preview=true` 只预检 |
 | `GET Admin/Items/{id}/AutoMatch` | 试算本集的自动匹配结果，若已有绑定则比较候选。不会改动映射 |
 | `GET Admin/Bindings/Export` | 导出当前已核对的条目和来源 ID 对照表，列出跳过原因的计数 |
 | `POST Admin/Bindings/Preview` | 核对 `revision` 和 `items`，只返回新增、已有、冲突 |
 | `POST Admin/Bindings/Apply?configRevision=…` | 重新核对并在全部通过时写入新条目，不覆盖现有绑定 |
 
-管理页先从 `Admin/Search` 取得候选。设置本季来源时，PUT 请求携带 `revision`、候选的 `name` 及其 `source` 下的 `providerId`、`keyword`、`episodeId`、`reference`、`title`。服务端重新查询后只允许与当前普通集相同且唯一的编号。按系列 ID 和季号持久化规则，搜索结果的临时行号不会保存。移除规则也需要配置版本。两种操作都返回新的 `revision`，不会更改 `bindingRevision`。
+管理页先从 `Admin/Search` 取得候选。设置本季来源时，PUT 请求携带 `revision`、候选的 `name` 及其 `source` 下的 `providerId`、`keyword`、`episodeId`、`reference`、`title`。服务端重新查询后只允许与当前普通集相同且唯一的编号。按系列 ID 和季号持久化规则，搜索结果的临时行号不会保存。御坂同组内集号明确且已入库的 ID 存入本季规则。LogVar 通过原始引用与标题核对临时分集 ID，合并或带查询参数的引用仅保存 SHA-256 摘要。移除规则也需要配置版本。两种操作都返回新的 `revision`，不会更改 `bindingRevision`。
 
 播放接口返回 `status`、`provider`、`offsetMs` 和 `lines`。在线来源还有 `stats`，区分空正文、时间无效、格式无效和不支持的模式。每条记录含以秒计的 `time`、整数 `mode`、十进制 RGB `color`、纯文本 `text` 和来源 `origin`（B 站 1、巴哈 2、弹弹 4、其他 8）。不返回原作者字段。支持滚动、反向与上下固定弹幕。标准分集 ID 只接受数字，手动搜索的候选与当前用户、视频、全局配置版本和 5 分钟有效期绑定。
 
@@ -66,7 +67,7 @@ Jellyfin Web
 |---|---|
 | 显示与时间 | 播放面板临时调整 ±600 秒，后台单集偏移 ±3,600 秒 |
 | 服务、来源 | 最多 12 个服务，每条绑定最多 12 个来源 |
-| 搜索 | 用户搜索和链接共用每人 3 秒节流。分组结果最多 800 项，标为不完整时禁止自动推荐。候选内存上限 5,000 项，可能提前失效。LogVar 搜索限时 32 秒，其余 20 秒，自动匹配成功缓存 2 分钟，无结果不缓存 |
+| 搜索 | 用户搜索和链接共用每人 3 秒节流。分组结果最多 800 项，标为不完整时禁止自动推荐。候选内存上限 5,000 项，可能提前失效。LogVar 搜索限时 32 秒，其余 20 秒，仅完整非空结果缓存。御坂 2 小时，LogVar 60 秒，兼容服务 15 分钟，共计最多 16 MiB。手输查询、保存本季或自动匹配未命中会重新查询 |
 | 弹幕响应 | 上游最多 64 MiB、260,000 条，单个搜索最多 5 MiB |
 | B 站直读 | 点击后只请求 `api.bilibili.com` 的 BV 元数据与所选分 P 对应的公开 XML，分别限 2 和 12 MiB，禁用重定向、Cookie 和 XML 外部实体 |
 | 近期缓存 | 内存目标上限 32 MiB，单个结果小于 12 MiB 且非空才缓存，过期 5 分钟。该数值不包含在途请求、解析和响应序列化所占内存 |

@@ -129,16 +129,28 @@ export default function (view) {
         for (const k of ['name','kind','address']) q(k).value = p[k];
         q('enabled').checked = p.enabled;
         const names = { misaka:'御坂网络', logvar:'LogVar', dandan:'弹弹 play' };
+        const hint = document.createElement('div');
+        hint.className = 'dk-note';
+        const help = () => {
+            const kind = q('kind').value;
+            q('address').placeholder = kind === 'misaka' ? 'http://misaka:7768' : 'https://danmu.example.org';
+            q('token').placeholder = p.hasToken ? '已设置，留空保留' : kind === 'misaka' ? '御坂客户端令牌' : '没有令牌可留空';
+            hint.textContent = kind === 'misaka' ? '御坂只使用已入库的分集。已有单集来源会直接读取，其他正片按片名和季集查找。' :
+                kind === 'logvar' ? '将 LogVar 选为首选服务即可随播搜索。多个结果时，在播放器选一次作品和集数即可沿用到本季。' :
+                '服务需支持分集搜索和按数字 ID 获取 JSON 弹幕。';
+        };
+        box.querySelector('.dk-grid').after(hint);
+        help();
         let defaultName = fresh;
         q('name').oninput = () => { defaultName = false; };
         q('kind').onchange = () => {
+            help();
             if (defaultName || !q('name').value.trim()) {
                 defaultName = true;
                 q('name').value = names[q('kind').value];
                 syncPrimary();
             }
         };
-        q('token').placeholder = p.hasToken ? '已设置，留空保留' : '请输入调用令牌';
         box.value = () => ({ id:p.id, name:q('name').value.trim(), kind:q('kind').value, address:q('address').value.trim(),
             enabled:q('enabled').checked, token:q('token').value || null, clearToken:q('clear').checked });
         q('test').onclick = async () => {
@@ -152,9 +164,11 @@ export default function (view) {
         };
         q('quiet').onclick = () => { box.remove(); syncPrimary(); edited(); };
         box.oninput = () => { result(q('output'),''); syncPrimary(); };
-        const tag = document.createElement('div');
+        const tag = document.createElement('details');
         tag.className = 'dk-note dk-break';
-        tag.textContent = '来源 ID · ' + p.id;
+        const summary = document.createElement('summary');
+        summary.textContent = '查看来源 ID';
+        tag.append(summary, document.createTextNode(p.id));
         box.append(tag);
         el('providers').append(box);
     }
@@ -167,6 +181,9 @@ export default function (view) {
         el('health').classList.toggle('dk-alert', !!cfg.fault || !['ready','disabled'].includes(cfg.web));
         el('welcome').hidden = cfg.providers.length > 0 || !!cfg.fault;
         flags.forEach(k => el(k).checked = cfg.options[k]);
+        if (!cfg.providers.length && cfg.revision===0 && !cfg.fault) {
+            el('autoSearch').checked = el('allowUserSearch').checked = true;
+        }
         showLibraries(el('libraries'),cfg.libraries,cfg.options.libraries);
         el('providers').replaceChildren();
         el('manualProvider').replaceChildren();
@@ -181,7 +198,7 @@ export default function (view) {
         if (!cfg.options.defaults.showFixed) pref('showTop').checked = pref('showBottom').checked = false;
         for (const field of view.querySelectorAll('[data-origin]'))
             field.checked = !!(cfg.options.defaults.blockOrigins & Number(field.dataset.origin));
-        el('states').textContent = Object.entries(cfg.states).map(([k,v]) => (states[k]||k)+' '+v).join(' · ') || '尚未导入分集绑定。';
+        el('states').textContent = Object.entries(cfg.states).map(([k,v]) => (states[k]||k)+' '+v).join(' · ') || '暂无手动指定的分集。普通剧集可自动匹配。';
         el('save').disabled = !!cfg.fault;
         el('itemEdit').hidden = true;
         current = null;
@@ -234,7 +251,11 @@ export default function (view) {
         option(el('choices'),'保留原有来源','');
         el('episodeId').value = '';
     }
-    el('manualProvider').onchange = resetChoices;
+    function providerFields() {
+        el('misakaId').hidden = !cfg.providers.some(p=>p.id===el('manualProvider').value && p.kind==='misaka');
+        el('episodeId').value = '';
+    }
+    el('manualProvider').onchange = () => { resetChoices(); providerFields(); };
     el('keyword').oninput = resetChoices;
     el('itemId').oninput = () => { current = null; el('itemEdit').hidden = true; };
     async function lookup() {
@@ -259,15 +280,17 @@ export default function (view) {
         if (data.changed) el('pauseNote').textContent = '视频指纹已变化。请重新选择分集，或解除原有绑定。';
         const position = data.media.season == null ? '电影' : 'S'+String(data.media.season).padStart(2,'0')+'E'+String(data.media.episode).padStart(2,'0');
         el('itemInfo').textContent = [data.title,position,data.name===data.title?'':data.name,b?.paused ? '已暂停' : '',b ? (states[b.state]||b.state) : '未绑定',
-            (b?.sources || []).map(s => s.episodeId).join(' / ')].filter(Boolean).join(' · ');
-        el('keyword').value = data.title;
+            (b?.sources || []).map(s => s.title || s.episodeId).join(' / ')].filter(Boolean).join(' · ');
+        el('keyword').value = b?.sources[0]?.keyword || data.rule?.keyword || data.title;
         el('offset').value = (b?.offsetMs || 0)/1000;
-        el('manualProvider').value = b?.sources[0]?.providerId || cfg.options.primary;
+        el('manualProvider').value = b?.sources[0]?.providerId || data.rule?.providerId || cfg.options.primary;
+        providerFields();
         el('seasonPanel').hidden = !data.canSetSeason;
         el('clearSeason').hidden = !data.rule;
         const provider = cfg.providers.find(p => p.id === data.rule?.providerId);
         el('seasonInfo').textContent = data.rule ?
-            ['本季已指定',provider?.name,data.rule.name,data.rule.track,'以第 '+data.rule.index+' 集核对'].filter(Boolean).join(' · ') :
+            ['本季已指定',provider?.name,data.rule.name,data.rule.track,data.rule.libraryEpisodes ?
+                '已记住 '+Object.keys(data.rule.libraryEpisodes).length+' 集' : '以第 '+data.rule.index+' 集核对'].filter(Boolean).join(' · ') :
             '本季未指定来源，使用首选服务。';
         el('itemEdit').hidden = false;
     }
@@ -283,7 +306,7 @@ export default function (view) {
             'auto-disabled':'没有启用自动匹配', 'season-unavailable':'本季来源已变化或本集无唯一候选',
             'non-regular':'仅自动匹配普通剧集',
             'season-mismatch':'目录季号与 Jellyfin 不符', 'season-folder-required':'没有匹配季号的季目录',
-            'no-unique-match':'没有唯一的同名同季同集结果'
+            'not-in-library':'请先在御坂收录本集，或在播放器改选其他服务', 'no-unique-match':'没有唯一的同名同季同集结果'
         };
         const detail = data.episodeId ? (data.status==='season-matched'?'本季规则':'唯一候选')+' · '+data.provider+' '+data.episodeId : reasons[data.status] || data.status;
         const suffix = !data.existing?'':data.same?' · 已在本集来源中':' · 保留当前记录';
@@ -301,7 +324,7 @@ export default function (view) {
         const misaka = cfg.providers.find(v => v.id === p)?.kind === 'misaka';
         for (const [i,c] of data.entries()) {
             const unavailable = misaka && c.inLibrary !== true;
-            const reason = c.inLibrary === false ? ' · 未入库' : unavailable ? ' · 无法确认入库' : '';
+            const reason = misaka && c.inLibrary === false ? ' · 未入库' : unavailable ? ' · 无法确认入库' : '';
             const entry = new Option(c.name+' · '+c.episode+reason,String(i));
             entry.disabled = unavailable;
             el('choices').add(entry);
@@ -322,8 +345,9 @@ export default function (view) {
             res = await api(url+'?revision='+cfg.revision,'DELETE');
         } else {
             const c = choices[el('choices').value];
-            if (!c || c.index !== item.media.episode || c.inLibrary === false) throw Error(messages['season-uncertain']);
-            const provider = cfg.providers.find(p => p.id === c.source.providerId);
+            const provider = cfg.providers.find(p => p.id === c?.source.providerId);
+            if (!provider || c.index !== item.media.episode || (provider.kind==='misaka' && c.inLibrary!==true))
+                throw Error(messages['season-uncertain']);
             if (!window.confirm('确认本季沿用 '+provider.name+' 的 '+c.name+' '+c.episode+' 所属来源？开启自动匹配后，未绑定集会自动向该服务查询“'+c.source.keyword+'”。已有分集记录保持不变。')) return;
             res = await api(url,'PUT',{ revision:cfg.revision, name:c.name, ...c.source });
         }

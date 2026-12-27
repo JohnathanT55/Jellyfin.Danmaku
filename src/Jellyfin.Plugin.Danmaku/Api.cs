@@ -18,7 +18,8 @@ public sealed class DanmakuController(Storage store, Catalog catalog, Upstream u
     ILibraryManager library, ILogger<DanmakuController> logger) : ControllerBase
 {
     static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    sealed record Ticket(Guid User, Guid Item, long Revision, Source Source, string? Bili = null);
+    sealed record Ticket(Guid User, Guid Item, long Revision, Source Source, string? Bili = null,
+        string? SeasonKey = null, string? SeriesTitle = null, int? Index = null);
     static readonly MemoryCache Temporary = new(new MemoryCacheOptions { SizeLimit = 5000 });
 
     IActionResult Reply(object output, int status = 200) => new JsonResult(output, JsonOptions) { StatusCode = status };
@@ -110,7 +111,10 @@ public sealed class DanmakuController(Storage store, Catalog catalog, Upstream u
         var cfg = store.Settings;
         var v = catalog.VideoFor(itemId, user, cfg.Options);
         var b = store.Library.Items.GetValueOrDefault(itemId);
-        return new { Name = Catalog.Label(v), Season = v.ParentIndexNumber, Episode = v.IndexNumber, State = b == null ? "unbound" :
+        var seasonProvider = cfg.Options.AllowUserSearch && Catalog.SeasonKey(v) is string key
+            ? cfg.Seasons.GetValueOrDefault(key)?.ProviderId : null;
+        return new { Name = Catalog.Label(v), Season = v.ParentIndexNumber, Episode = v.IndexNumber, SeasonProvider = seasonProvider,
+            State = b == null ? "unbound" :
             !Catalog.SameMedia(b, v) ? "media-changed" : b.Paused ? "paused" : b.State,
             Sources = b?.Sources.Select((s, i) => new { Index = i, Name = cfg.Providers.FirstOrDefault(p => p.Id == s.ProviderId)?.Name,
             Title = s.Title }) };
@@ -166,8 +170,9 @@ public sealed class DanmakuController(Storage store, Catalog catalog, Upstream u
             keyword.Contains("://", StringComparison.Ordinal) || keyword.StartsWith("//", StringComparison.Ordinal))
             throw new Problem("invalid-keyword");
         Throttle(user.Id);
-        bool partial = false;
-        var choices = await upstream.Search(p, keyword, ct, onPartial: () => partial = true);
+        var page = await upstream.Search(p, keyword, cfg.Revision, ct, refresh: input.Keyword != null);
+        var choices = page.Items;
+        var partial = page.Partial;
         if (store.Settings.Revision != cfg.Revision) throw new Problem("stale", 409);
         var eligible = choices.Where(x => p.Kind != "misaka" || x.InLibrary == true).ToArray();
         // Only a deliberate request for this video's title may change playback automatically.
@@ -177,17 +182,21 @@ public sealed class DanmakuController(Storage store, Catalog catalog, Upstream u
         {
             match = Catalog.Match(v, p, rule, choices);
         }
+        var seasonKey = grouped && !partial && Catalog.IsAdmin(user) && Catalog.AutoBlock(v, cfg.Options) == ""
+            ? Catalog.SeasonKey(v) : null;
         var results = new List<object>();
         foreach (var c in eligible.Take(grouped ? 800 : 250))
         {
             var id = Guid.NewGuid();
-            Temporary.Set(id, new Ticket(user.Id, itemId, cfg.Revision, c.Source), new MemoryCacheEntryOptions
+            bool canReuse = seasonKey != null && c.Index == v.IndexNumber && Catalog.Eligible(c, p);
+            Temporary.Set(id, new Ticket(user.Id, itemId, cfg.Revision, c.Source, SeasonKey: canReuse ? seasonKey : null,
+                SeriesTitle: canReuse ? c.Name : null, Index: c.Index), new MemoryCacheEntryOptions
                 { Size = 1, AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5) });
             if (grouped)
-                results.Add(new { Ticket = id, c.Name, c.Episode, c.Index, c.Row, c.Track, Recommended = ReferenceEquals(match, c.Source) });
+                results.Add(new { Ticket = id, c.Name, c.Episode, c.Index, c.Row, c.Track, CanReuse = canReuse, Recommended = ReferenceEquals(match, c.Source) });
             else results.Add(new { Ticket = id, c.Name, c.Episode });
         }
-        if (grouped) return new { Items = results, Partial = partial };
+        if (grouped) return new { Items = results, Partial = partial, NotInLibrary = choices.Count - eligible.Length };
         return results;
     });
 
@@ -198,17 +207,20 @@ public sealed class DanmakuController(Storage store, Catalog catalog, Upstream u
         var season = Catalog.SeasonKey(video);
         var rule = season == null ? null : cfg.Seasons.GetValueOrDefault(season);
         var p = Catalog.Select(cfg, rule?.ProviderId ?? cfg.Options.Primary);
+        if (Catalog.KnownEpisode(video, p, rule) is Source known) return (known, "season-matched");
         var keyword = rule?.Keyword ?? Catalog.Label(video);
         if (string.IsNullOrWhiteSpace(keyword)) return (null, "no-unique-match");
-        var key = (cfg.Revision, video.Id, season, keyword, video.IndexNumber, video.Size, video.RunTimeTicks);
-        if (!Temporary.TryGetValue(key, out Source? source))
+        var page = await upstream.Search(p, keyword, cfg.Revision, ct);
+        var source = page.Partial ? null : Catalog.Match(video, p, rule, page.Items);
+        // A series may have gained episodes since the previous playback.
+        if (source == null && page.Cached)
         {
-            var found = await upstream.Search(p, keyword, ct, complete: true);
-            source = Catalog.Match(video, p, rule, found);
-            if (source != null)
-                Temporary.Set(key, source, new MemoryCacheEntryOptions
-                    { Size = 1, AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2) });
+            page = await upstream.Search(p, keyword, cfg.Revision, ct, refresh: true);
+            source = page.Partial ? null : Catalog.Match(video, p, rule, page.Items);
         }
+        if (p.Kind == "misaka" && source == null && page.Items.Any(x => x.Index == video.IndexNumber)
+            && !page.Items.Any(x => x.Index == video.IndexNumber && x.InLibrary == true))
+            return (null, "not-in-library");
         if (rule != null) return (source, source == null ? "season-unavailable" : "season-matched");
         return (source, source == null ? "no-unique-match" : "matched");
     }
@@ -221,9 +233,47 @@ public sealed class DanmakuController(Storage store, Catalog catalog, Upstream u
         if (cfg.Revision != edit.Revision) throw new Problem("stale", 409);
         var key = Catalog.SeasonKey(video) ?? throw new Problem("non-regular");
         var p = Catalog.Select(cfg, edit.ProviderId);
-        var found = await upstream.Search(p, edit.Keyword, ct, complete: true);
-        var rule = Catalog.Confirm(video, p, edit, found);
-        return new { Revision = store.SetSeason(cfg.Revision, key, rule) };
+        var found = await upstream.Search(p, edit.Keyword, cfg.Revision, ct, refresh: true);
+        if (found.Partial) throw new Problem("season-uncertain", 409);
+        var rule = Catalog.Confirm(video, p, edit, found.Items);
+        var revision = store.SetSeason(cfg.Revision, key, rule);
+        upstream.Remember(p, edit.Keyword, revision, found);
+        return new { Revision = revision };
+    });
+
+    // A player can propose only a server-issued search result for this user and episode.
+    // Recheck against a fresh index before saving a shared season rule.
+    [HttpPut("Admin/Items/{itemId:guid}/SeasonChoice"), Authorize(Policy = Policies.RequiresElevation)]
+    public Task<IActionResult> SeasonChoice(Guid itemId, [FromBody] PlayerSeason input, CancellationToken ct, [FromQuery] bool preview = false) => Handle(async () =>
+    {
+        var user = catalog.Actor(User, true);
+        var cfg = store.Settings;
+        var video = catalog.VideoFor(itemId, user, cfg.Options);
+        var key = Catalog.SeasonKey(video);
+        if (!cfg.Options.AllowUserSearch || key == null || Catalog.AutoBlock(video, cfg.Options) != "")
+            throw new Problem("non-regular", 409);
+        if (!Temporary.TryGetValue(input.Ticket, out Ticket? t) || t == null || t.User != user.Id ||
+            t.Item != itemId || t.SeasonKey != key || t.SeriesTitle == null || t.Index != video.IndexNumber)
+            throw new Problem("ticket-expired", 403);
+        if (t.Revision != cfg.Revision) throw new Problem("stale", 409);
+        var s = t.Source;
+        var p = Catalog.Select(cfg, s.ProviderId);
+        var page = await upstream.Search(p, s.Keyword, cfg.Revision, ct, refresh: true);
+        if (page.Partial) throw new Problem("season-uncertain", 409);
+        var edit = new SeasonEdit(cfg.Revision, p.Id, s.Keyword, s.EpisodeId, t.SeriesTitle, s.Title, s.Reference);
+        var rule = Catalog.Confirm(video, p, edit, page.Items);
+        if (preview)
+        {
+            if (cfg.Revision != store.Settings.Revision) throw new Problem("stale", 409);
+            return new { Saved = false, Verified = true, LibraryCount = rule.LibraryEpisodes?.Count ?? 0 };
+        }
+        ct.ThrowIfCancellationRequested();
+        var revision = store.SetSeason(cfg.Revision, key, rule);
+        upstream.Remember(p, s.Keyword, revision, page);
+        var replacement = Guid.NewGuid();
+        Temporary.Set(replacement, new Ticket(user.Id, itemId, revision, s),
+            new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5) });
+        return new { Saved = true, Ticket = replacement };
     });
 
     [HttpDelete("Admin/Items/{itemId:guid}/Season"), Authorize(Policy = Policies.RequiresElevation)]
@@ -295,7 +345,19 @@ public sealed class DanmakuController(Storage store, Catalog catalog, Upstream u
         if (source == null) return new Results(state, "", 0, []);
         bool direct = bili != null && source.ProviderId == Guid.Empty;
         var provider = direct ? new Provider { Name = "B 站直读", Kind = "direct" } : Catalog.Select(cfg, source.ProviderId);
-        var result = await upstream.Fetch(provider, source, cfg.Revision, ct, bili);
+        Parsed result;
+        try { result = await upstream.Fetch(provider, source, cfg.Revision, ct, bili); }
+        catch (Problem error) when (state == "season-matched" && provider.Kind == "misaka" &&
+            error.Message == "source-expired")
+        {
+            // A library rebuild may have replaced the saved ID. Never guess a new season or provider.
+            var rule = cfg.Seasons.GetValueOrDefault(Catalog.SeasonKey(v) ?? "");
+            if (rule == null) throw;
+            var refreshed = await upstream.Search(provider, rule.Keyword, cfg.Revision, ct, refresh: true);
+            var alternative = refreshed.Partial ? null : Catalog.Match(v, provider, rule, refreshed.Items);
+            if (alternative == null || alternative.EpisodeId == source.EpisodeId) throw;
+            result = await upstream.Fetch(provider, alternative, cfg.Revision, ct);
+        }
         if (cfg.Revision != store.Settings.Revision || !ReferenceEquals(b, store.Library.Items.GetValueOrDefault(itemId)))
             throw new Problem("stale", 409);
         return new Results(result.Lines.Length == 0 ? "empty" : state, provider.Name, shift, result.Lines, result.Stats);
@@ -428,7 +490,8 @@ public sealed class DanmakuController(Storage store, Catalog catalog, Upstream u
         => Handle(async () =>
     {
         catalog.Actor(User, true);
-        var provider = Catalog.Select(store.Settings, providerId);
-        return await upstream.Search(provider, keyword, ct);
+        var cfg = store.Settings;
+        var provider = Catalog.Select(cfg, providerId);
+        return (await upstream.Search(provider, keyword, cfg.Revision, ct, refresh: true)).Items;
     });
 }

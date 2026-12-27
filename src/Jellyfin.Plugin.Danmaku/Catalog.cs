@@ -127,7 +127,13 @@ public sealed class Catalog(ILibraryManager library, IUserManager users)
             !(ep.IndexNumberEnd > ep.IndexNumber)
             ? $"{ep.SeriesId:N}:{ep.ParentIndexNumber}" : null;
 
-    static bool Eligible(Choice c, Provider p) => c.Index > 0 && c.InLibrary != false &&
+    static readonly Regex MisakaRange = new(@"(?:（(?:库内|搜索)：[0-9,\-，、\s]+）)+$",
+        RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
+
+    static string SeriesTitle(Provider p, string name) =>
+        p.Kind == "misaka" ? MisakaRange.Replace(name, "").TrimEnd() : name;
+
+    internal static bool Eligible(Choice c, Provider p) => c.Index > 0 &&
         (p.Kind != "misaka" || c.InLibrary == true) &&
         (p.Kind != "logvar" || c.Source.Reference.Length > 0 && c.Episode.Length > 0);
 
@@ -137,13 +143,33 @@ public sealed class Catalog(ILibraryManager library, IUserManager users)
 
     public static SeasonRule Confirm(Video v, Provider p, SeasonEdit edit, List<Choice> found)
     {
-        var choices = found.Where(c => Eligible(c, p) && c.Name == edit.Name && c.Episode == edit.Title &&
+        var choices = found.Where(c => Eligible(c, p) && SeriesTitle(p, c.Name) == SeriesTitle(p, edit.Name) && c.Episode == edit.Title &&
             c.Index == v.IndexNumber && Anchor(c, p) == (p.Kind == "logvar" ? edit.Reference : edit.EpisodeId)).ToArray();
         if (choices.Length != 1) throw new Problem("season-uncertain", 409);
         var sample = choices[0];
-        var rule = new SeasonRule(p.Id, edit.Keyword, sample.Name, sample.Track, sample.Index!.Value, Anchor(sample, p));
+        var rule = new SeasonRule(p.Id, edit.Keyword, SeriesTitle(p, sample.Name), sample.Track, sample.Index!.Value, Anchor(sample, p));
         if (Match(v, p, rule, found) == null) throw new Problem("season-uncertain", 409);
+        if (p.Kind == "misaka")
+        {
+            var candidates = found.Where(c => c.Row == sample.Row && c.Track == sample.Track &&
+                Eligible(c, p) && SeriesTitle(p, c.Name) == rule.Name).ToArray();
+            var uniqueIds = candidates.GroupBy(c => c.Source.EpisodeId)
+                .Where(g => g.Count() == 1).Select(g => g.Key).ToHashSet();
+            var ids = candidates.GroupBy(c => c.Index!.Value)
+                .Where(g => g.Count() == 1 && uniqueIds.Contains(g.First().Source.EpisodeId))
+                .ToDictionary(g => g.Key, g => g.First().Source.EpisodeId);
+            rule = rule with { LibraryEpisodes = ids };
+        }
         return rule;
+    }
+
+    internal static Source? KnownEpisode(Video v, Provider p, SeasonRule? rule)
+    {
+        if (p.Kind != "misaka" || rule?.ProviderId != p.Id || v is not Episode ep ||
+            ep.ParentIndexNumber is not > 0 || ep.IndexNumber is not > 0 || ep.IndexNumberEnd > ep.IndexNumber ||
+            rule.LibraryEpisodes == null || !rule.LibraryEpisodes.TryGetValue(ep.IndexNumber.Value, out var id) ||
+            !Upstream.ValidId(id)) return null;
+        return new Source { ProviderId = p.Id, EpisodeId = id };
     }
 
     static readonly Regex TvSuffix = new(@"\([0-9]{4}\)【(?:TV动画|TV动画片|动画|电视剧)】from\s+[\w.-]+$",
@@ -157,7 +183,7 @@ public sealed class Catalog(ILibraryManager library, IUserManager users)
         var target = usable.Where(c => c.Index == ep.IndexNumber);
         if (rule != null)
         {
-            var anchors = usable.Where(c => c.Name == rule.Name && c.Track == rule.Track &&
+            var anchors = usable.Where(c => SeriesTitle(p, c.Name) == SeriesTitle(p, rule.Name) && c.Track == rule.Track &&
                 c.Index == rule.Index && Anchor(c, p) == rule.Anchor).ToArray();
             if (anchors.Length != 1) return null;
             target = target.Where(c => c.Row == anchors[0].Row && c.Track == rule.Track);
@@ -172,7 +198,7 @@ public sealed class Catalog(ILibraryManager library, IUserManager users)
             if (ep.ParentIndexNumber == 1) titles.Add(title);
             static string Normalize(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
             var exact = titles.Select(Normalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            target = target.Where(c => exact.Contains(Normalize(TvSuffix.Replace(c.Name, ""))));
+            target = target.Where(c => exact.Contains(Normalize(TvSuffix.Replace(SeriesTitle(p, c.Name), ""))));
         }
         var matches = target.Take(2).ToArray();
         return matches.Length == 1 ? matches[0].Source : null;

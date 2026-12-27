@@ -106,9 +106,14 @@ public sealed record LibraryData(int Schema, long Revision, Dictionary<Guid, Bin
 public sealed record Personal(int Schema, Dictionary<Guid, Preferences> Users);
 public sealed record Line(double Time, int Mode, int Color, string Text, int Origin);
 public sealed record VideoPick(Guid ProviderId, string Video, bool Direct = false);
+public sealed record PlayerSeason(Guid Ticket);
 public sealed record PlayerSearch(Guid ProviderId, string? Keyword = null);
 public sealed record Choice(string Name, string Episode, int? Index, bool? InLibrary, Source Source, int Row, string Track);
-public sealed record SeasonRule(Guid ProviderId, string Keyword, string Name, string Track, int Index, string Anchor);
+public sealed record SeasonRule(Guid ProviderId, string Keyword, string Name, string Track, int Index, string Anchor)
+{
+    // Only Misaka library episode IDs survive across sessions. Never persist a LogVar cache ID here.
+    public Dictionary<int, string>? LibraryEpisodes { get; init; }
+}
 public sealed record SeasonEdit(long Revision, Guid ProviderId, string Keyword, string EpisodeId, string Name, string Title, string Reference);
 public sealed record ParseStats(int Received, int Empty, int Unsupported, int InvalidTime, int InvalidFormat);
 public sealed record Parsed(Line[] Lines, ParseStats Stats);

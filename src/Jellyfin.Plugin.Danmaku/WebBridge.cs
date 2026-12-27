@@ -75,7 +75,7 @@ public sealed class WebBridge
         if (text.Contains("data-jf-danmaku", StringComparison.Ordinal)) return text;
         var i = text.IndexOf("<script", StringComparison.OrdinalIgnoreCase);
         if (i < 0) return null;
-        // All bundles in the 12.4 Web distribution are deferred. A local deferred loader
+        // The supported Web builds defer their bundles. A local deferred loader
         // precedes main; no inline script, third-party CDN or global fetch hooks.
         return text.Insert(i, $"<script defer data-jf-danmaku=\"{Version}\" src=\"../Danmaku/start.js?v={Version}\"></script>");
     }

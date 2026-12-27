@@ -40,7 +40,7 @@ node tests/playback.cjs --public
 node tests/playback.cjs --first-run
 node tests/playback.cjs --season-panel
 node tests/playback.cjs --motion --display-settings
-node tests/playback.cjs --manual-logvar
+node tests/playback.cjs --manual-logvar --reuse-preview
 node tests/playback.cjs --direct-bv
 ```
 
@@ -50,7 +50,7 @@ node tests/playback.cjs --direct-bv
 - `--public` 需要 `JELLYFIN_PUBLIC_URL` 指向自己信任的 HTTPS Jellyfin 主机名。会比较两个入口的服务器 ID 后再登录。服务器 ID 仅用于防止连错实例，不能代替可信域名与有效 TLS 证书。
 - `--season-panel` 要求管理员账号与一个能在当前服务下唯一命中原有绑定的普通剧集。检查自动匹配、候选选择、取消操作和默认显示控件布局，在测试浏览器拦截本季规则写入和保存设置请求，检查表单仅保留库选择与全服配置。该检查会向所选服务发送片名。
 - `--motion --display-settings` 使用片头有足够滚动弹幕且支持拖动的实际视频。检查连续位移、预览、过滤、撤销与跳转，不保存偏好。
-- `--manual-logvar` 主动向备用源发送当前片名和 `JELLYFIN_TEST_KEYWORD` 中的别名。`JELLYFIN_LOGVAR_NAME` 对应来源名称，`JELLYFIN_TEST_CHOICE` 应为唯一命中正确自动候选的标题片段。检查一键匹配、别名选番选集、开关、切换和还原。
-- `--direct-bv` 要求已启用在线搜索和临时切源，`JELLYFIN_TEST_BV` 设为与测试视频相符的公开 BV，可追加 `?p=2`。服务器会请求 B 站并验证原来源仍可恢复。无永久绑定写入。
+- `--manual-logvar` 主动向备用源发送当前片名和 `JELLYFIN_TEST_KEYWORD` 中的别名。`JELLYFIN_LOGVAR_NAME` 对应来源名称，`JELLYFIN_TEST_CHOICE` 应为唯一命中正确自动候选的标题片段。检查一键匹配、别名选番选集、开关、切换和还原。搭配 `--reuse-preview` 时使用管理员账号，测试浏览器拦截本季保存请求，转到 0.4.0.0 的只读预检。
+- `--direct-bv` 要求已开启播放器搜索和切源，`JELLYFIN_TEST_BV` 设为与测试视频相符的公开 BV，可追加 `?p=2`。服务器会请求 B 站并验证原来源仍可恢复。无永久绑定写入。
 
 账号创建、权限变更、重启、暂停恢复、多人冲突与人工播放细节属于发布验收，常规脚本不会自动重做这些写操作。原生 TV 客户端、独立 Web 前端、移动端系统全屏、超长时间并发和任意兼容上游未在本轮验证。

@@ -34,13 +34,20 @@ jobs:
           Get-ChildItem ./tests -Filter '*.cjs' | ForEach-Object { node --check $_.FullName }
       - name: Run offline tests
         run: python3 -B -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Run matching and Web bridge regressions
+        run: dotnet run --project tests/Compatibility -c Release
+      - name: Compile against the supported Jellyfin packages
+        run: ./tools/check_server_compat.ps1 -All
       - name: Build and verify release catalogs
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           ./tools/package.ps1
+          ./tools/package.ps1 -Legacy
           [xml]$project = Get-Content ./src/Jellyfin.Plugin.Danmaku/Jellyfin.Plugin.Danmaku.csproj -Raw
           $version = $project.Project.PropertyGroup.Version
           python3 tools/manifest.py --zip ".artifacts/Danmaku_$version.zip" --repo "$env:GITHUB_REPOSITORY" `
             --notes "releases/$version.md" --output .artifacts/release
+          python3 tools/manifest.py --legacy --zip ".artifacts/legacy/Danmaku_$version.zip" --repo "$env:GITHUB_REPOSITORY" `
+            --notes "releases/$version.md" --output .artifacts/release
           Set-Location .artifacts/release
-          sha256sum --check "Danmaku_$version.zip.sha256"
+          sha256sum --check "Danmaku_$version.zip.sha256" "Danmaku_10.11_$version.zip.sha256"

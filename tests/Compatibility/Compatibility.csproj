@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PluginDir>../../src/Jellyfin.Plugin.Danmaku</PluginDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    <PackageReference Include="Jellyfin.Controller" Version="12.0.0"/>
+    <!-- Compile the actual internal parsers and cache in the test assembly. No server startup. -->
+    <Compile Include="$(PluginDir)/*.cs" Link="Plugin/%(Filename)%(Extension)"/>
+  </ItemGroup>
+</Project>

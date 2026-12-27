@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param([ValidateSet('Release','Debug')][string]$Configuration = 'Release')
+param(
+    [ValidateSet('Release','Debug')][string]$Configuration = 'Release',
+    [switch]$Legacy
+)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $repo 'src/Jellyfin.Plugin.Danmaku'
@@ -15,14 +18,26 @@ $csproj = Join-Path $project 'Jellyfin.Plugin.Danmaku.csproj'
 [xml]$metadata = Get-Content -LiteralPath $csproj -Raw
 $version = [string]$metadata.Project.PropertyGroup.Version
 $folder = if ($Configuration -eq 'Release') { '.artifacts' } else { '.artifacts/debug' }
+$framework = 'net10.0'
+$lockName = 'packages.lock.json'
+$buildOptions = @('-p:Legacy=false')
+if ($Legacy) {
+    $folder += '/legacy'
+    $framework = 'net9.0'
+    $lockName = 'packages.legacy.lock.json'
+    $buildOptions = @('-p:Legacy=true', '-p:MSBuildProjectExtensionsPath=obj/legacy/')
+}
+$lock = Get-Content -LiteralPath (Join-Path $project $lockName) -Raw | ConvertFrom-Json -AsHashtable
+$controller = $lock.dependencies[$framework]['Jellyfin.Controller'].resolved
+if ($controller -notmatch '^\d+\.\d+\.\d+$') { throw "Missing Jellyfin.Controller version in $lockName" }
 $dest = Join-Path $repo "$folder/Danmaku_$version"
 $zip = "$dest.zip"
 New-Item -ItemType Directory -Path $dest -Force | Out-Null
-& $dotnet restore $csproj --locked-mode --nologo
+& $dotnet restore $csproj --locked-mode --nologo @buildOptions
 if ($LASTEXITCODE) { throw 'NuGet restore failed' }
-& $dotnet build $csproj --no-restore -c $Configuration --nologo
+& $dotnet build $csproj --no-restore -c $Configuration --nologo @buildOptions
 if ($LASTEXITCODE) { throw 'Build failed' }
-$dll = Join-Path $project "bin/$Configuration/net10.0/Jellyfin.Plugin.Danmaku.dll"
+$dll = Join-Path $project "bin/$Configuration/$framework/Jellyfin.Plugin.Danmaku.dll"
 $file = Join-Path $dest 'Jellyfin.Plugin.Danmaku.dll'
 Copy-Item -LiteralPath $dll -Destination $file -Force
 $meta = [ordered]@{
@@ -33,7 +48,7 @@ $meta = [ordered]@{
     overview='Jellyfin 在线弹幕 · 自动匹配、手动选集与时间调整'
     owner='Jellyfin.Danmaku'
     version=$version
-    targetAbi='12.4.0.0'
+    targetAbi="$controller.0"
     status='Active'
     autoUpdate=$true
     assemblies=@('Jellyfin.Plugin.Danmaku.dll')

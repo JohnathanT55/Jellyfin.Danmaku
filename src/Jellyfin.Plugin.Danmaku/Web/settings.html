@@ -40,12 +40,12 @@
  <div class="dk-shell">
   <header class="dk-top">
    <div><div class="dk-kicker">DANMAKU · JELLYFIN WEB</div><h1>在线弹幕</h1></div>
-   <div class="dk-row"><span class="dk-pill" data-el="version">正在连接</span><span class="dk-pill" data-el="count">读取绑定中</span></div>
+   <div class="dk-row"><span class="dk-pill" data-el="version">正在连接</span><span class="dk-pill" data-el="count">读取分集设置中</span></div>
   </header>
   <div class="dk-bar" data-el="health" role="status">正在读取插件配置…</div>
   <div class="dk-box">
    <h2>播放与媒体库</h2>
-   <div class="dk-bar" data-el="welcome" hidden>首次设置时，请先开启弹幕服务和 Web 显示，选择媒体库，再添加一个可用的首选服务。还没有分集绑定时，建议开启自动匹配和在线搜索。保存后刷新播放器。</div>
+   <div class="dk-bar" data-el="welcome" hidden>首次设置时，开启弹幕服务和 Web 显示，选择媒体库，添加一个服务并保存。追番无需导入分集清单。</div>
    <p>所有能播放所选库中视频的用户都会使用这里的来源、分集绑定和默认样式。用户可在播放器中保存自己的显示偏好。</p>
    <div class="dk-row">
     <label class="dk-check"><input type="checkbox" data-el="enabled">启用弹幕服务</label>
@@ -63,12 +63,12 @@
    <div data-el="providers"></div>
    <label class="dk-col">首选服务<select class="dk-input" data-el="primary"></select></label>
    <div class="dk-row" style="margin-top:.8em">
-    <label class="dk-check"><input type="checkbox" data-el="autoSearch">自动匹配未绑定的普通剧集（使用本季规则或首选服务）</label>
-    <label class="dk-check"><input type="checkbox" data-el="allowUserSearch">启用在线搜索和临时切源（含 B 站直读）</label>
+    <label class="dk-check"><input type="checkbox" data-el="autoSearch">播放时自动匹配普通剧集</label>
+    <label class="dk-check"><input type="checkbox" data-el="allowUserSearch">开启播放器搜索和切源（含 B 站直读）</label>
     <label class="dk-check"><input type="checkbox" data-el="allowLocalXml">启用手动读取同名 XML</label>
    </div>
    <label class="dk-check"><input type="checkbox" data-el="seasonFoldersOnly">按片名搜索时，仅匹配季目录内的普通剧集（如 season01 或 Season 1）</label>
-   <p>自动匹配会将片名发送至本季指定的服务或首选服务。在线搜索使用你选择的服务。手动直读会向 B 站请求 BV 号对应的弹幕。临时切源仅影响本次播放。</p>
+   <p>自动匹配会将片名发送至本季指定的服务或首选服务。在线搜索使用你选择的服务。手动直读会向 B 站请求 BV 号对应的弹幕。管理员可在播放器中保存本季来源。</p>
   </div>
   <details class="dk-box">
     <summary>服务器默认显示样式</summary>
@@ -102,8 +102,8 @@
   </details>
   <div class="dk-footer"><div data-el="feedback" role="status" class="dk-break">加载中…</div><div class="dk-row"><button data-el="reload" type="button">重新读取</button><button class="dk-primary" data-el="save" type="button" disabled>保存设置</button></div></div>
   <details class="dk-box" data-el="mapping">
-    <summary>分集绑定与时间调整</summary>
-    <p>粘贴 Jellyfin 影片详情页链接或该集的视频 ID。绑定对能播放该视频的所有用户生效。</p>
+    <summary>手动指定来源与校时</summary>
+    <p>只需纠正单集或调整时间时再来这里。普通剧集可以在播放器里选好来源，点“本季沿用此来源”。</p>
     <div class="dk-row"><input class="dk-input" style="flex:1;min-width:12em" data-el="itemId" placeholder="Jellyfin 视频 ID 或详情页链接"><button type="button" data-el="lookup">读取分集</button></div>
     <div data-el="itemInfo" class="dk-note dk-break" role="status"></div>
     <div data-el="itemEdit" hidden>
@@ -121,10 +121,10 @@
           <button type="button" data-el="clearSeason" class="dk-quiet">移除本季规则</button>
         </div>
         <p data-el="seasonInfo"></p>
-        <p>请选择与本集编号一致的候选。开启自动匹配后，本季未绑定的普通剧集会向该服务发送搜索词。集号不明确或来源不唯一时暂停匹配。已有分集记录保持不变。</p>
+        <p>请选择与本集编号一致的候选。开启自动匹配后，本季未指定来源的普通剧集会向该服务发送搜索词。集号不明确或来源不唯一时暂停匹配。已有分集记录保持不变。</p>
       </div>
       <div class="dk-grid">
-        <label class="dk-col">或直接指定御坂分集 ID<input data-el="episodeId" class="dk-input" maxlength="27" inputmode="numeric"></label>
+        <label class="dk-col" data-el="misakaId" hidden>或直接指定御坂分集 ID<input data-el="episodeId" class="dk-input" maxlength="27" inputmode="numeric"></label>
         <label class="dk-col">弹幕延时，正数推迟（秒）<input type="number" class="dk-input" data-el="offset" min="-3600" max="3600" step="0.001"></label>
       </div>
       <p data-el="pauseNote" style="margin-top:1em"></p>
@@ -136,7 +136,7 @@
     </div>
   </details>
   <details class="dk-box">
-    <summary>导出与导入绑定清单</summary>
+    <summary>高级 · 批量导入和导出</summary>
     <p data-el="states"></p>
     <p>仅导出已选库中仍能核实的记录，包含分集与来源标识，不含服务配置、令牌或弹幕正文。请将清单保存在私人目录。</p>
     <button type="button" data-el="export">导出已核实的绑定</button>

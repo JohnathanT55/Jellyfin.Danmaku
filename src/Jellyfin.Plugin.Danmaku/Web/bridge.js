@@ -8,6 +8,8 @@
     const $ = (parent, css) => parent.querySelector(css);
     const idOf = value => String(value || '').replace(/-/g, '').toLowerCase();
     const errors = {
+        'season-uncertain':'同一来源里没有唯一对应的集数，请核对作品和集号',
+        'not-in-library':'御坂还没有收录本集，可以在来源页改选其他服务',
         'invalid-video':'请填完整 B 站视频链接、BV 号或 ep 号', 'multi-part':'多分 P 请用 B 站直读，并在 BV 号后写明 ?p=序号',
         'bv-only':'直读只支持 BV 投稿，番剧 ep 号请选择 LogVar 加载', 'invalid-part':'分 P 序号无效，请核对链接',
         'bili-unavailable':'B 站没有返回可用视频信息，请核对链接或稍后再试',
@@ -91,7 +93,8 @@
         .jfdk-panel button.dk-strong:hover{background:#92ecdc}
         .jfdk-panel .dk-bottom{font-size:14px;gap:.2rem}
         .jfdk-panel .dk-bottom button{padding-inline:.45em}
-        .jfdk-panel [data-a=apply]{width:100%}
+        .jfdk-panel [data-a=apply],.jfdk-panel [data-a=reuse]{width:100%}
+        .jfdk-panel [data-a=reuse]{margin-top:.4em}
         .jfdk-panel a,.jfdk-panel [data-a=notice]{color:#92dfd3}
         .jfdk-panel [data-a=searchNote][data-error=true]{color:#ffbf98}
         @media(max-height:520px){
@@ -358,7 +361,7 @@
           </div>
           <small>本次偏移 <output data-a="offset"></output>，正数推迟。</small>
           <div data-a="searchbox" class="dk-group" hidden>
-            <div class="dk-flex"><strong>在线搜索</strong><small>仅本次播放</small></div>
+            <div class="dk-flex"><strong>在线搜索</strong><small>默认仅本次播放</small></div>
             <select aria-label="搜索服务" data-a="providers"></select>
             <div class="dk-pair"><button data-a="auto" class="dk-strong">自动匹配本集</button>
               <button data-a="manual" aria-expanded="false">手动搜索</button></div>
@@ -370,6 +373,7 @@
               <label class="dk-stack">选择作品<select aria-label="作品" data-a="groups"></select></label>
               <label class="dk-stack">选择集数<select aria-label="分集" data-a="choices"></select></label>
               <button class="dk-strong" data-a="apply" disabled>使用所选弹幕</button>
+              <button data-a="reuse" hidden>本季沿用此来源</button>
             </div>
             <details data-a="biliBox" class="dk-group">
               <summary>用 B 站链接加载</summary>
@@ -379,7 +383,7 @@
               <div class="dk-hint" data-a="biliNote" role="status"></div>
             </details>
           </div>
-          <div class="dk-group" data-a="admin" hidden><a target="_blank" rel="noopener noreferrer">管理本集绑定 ↗</a></div>
+          <div class="dk-group" data-a="admin" hidden><a target="_blank" rel="noopener noreferrer">管理弹幕来源 ↗</a></div>
         </section>
         <section role="tabpanel" data-page="style" hidden>
           <label class="dk-stack">字体<input data-f="typeface" type="text" maxlength="80" placeholder="系统默认，或输入本机字体名称" autocomplete="off"></label>
@@ -686,7 +690,8 @@
             const providers=a('providers'), choices=a('choices'), groups=a('groups'), keyword=a('keyword');
             a('searchbox').hidden=false;
             this.me.providers.forEach(p=>providers.add(new Option(p.name,p.id)));
-            if (this.me.providers.some(p=>p.id===this.me.primary)) providers.value=this.me.primary;
+            const preferred=this.me.providers.some(p=>p.id===details.seasonProvider) ? details.seasonProvider : this.me.primary;
+            if (this.me.providers.some(p=>p.id===preferred)) providers.value=preferred;
             keyword.value=details.name.slice(0,120);
             let controller, sequence=0, found=[], waitUntil=0, loading=false;
             const note=(message,bad=false)=>{
@@ -702,6 +707,7 @@
                     this.status(this.data?.lines.length?'保留当前弹幕':'已取消切换');
                 }
                 found=[];
+                a('reuse').hidden=true;
                 const viaProvider=!!this.me.linkProviders?.includes(providers.value);
                 a('biliLoad').hidden=!viaProvider;
                 a('biliHelp').textContent=(viaProvider?'所选服务可试读 ep 或 BV。':'')+
@@ -711,7 +717,7 @@
                 a('matches').hidden=true;
                 a('apply').disabled=true;
                 a('auto').disabled=a('search').disabled=false;
-                note('切换搜索服务不会发出请求。点击搜索后会向所选服务发送片名。');
+                note('自动匹配会按当前季集查找，也可以输入其他片名。');
             };
             this.cancelSearch=reset;
             providers.onchange=()=>{reset();a('biliInput').value='';a('biliBox').open=false;};
@@ -723,6 +729,35 @@
                 if (show) { keyword.focus();keyword.select(); }
             };
             a('manual').onclick=()=>manual(a('custom').hidden);
+            // Only offer a shared rule after the administrator has actually played the choice.
+            const showReuse=()=>{
+                const match=found.find(c=>c.ticket===choices.value);
+                a('reuse').hidden=!(this.me.admin && match?.canReuse && this.source==='ticket='+match.ticket);
+            };
+            a('reuse').onclick=async()=>{
+                const c=found.find(x=>x.ticket===choices.value);
+                if (!c?.canReuse || !this.me.admin || this.source!=='ticket='+c.ticket || this.gone) return;
+                const provider=providers.selectedOptions[0]?.text || '';
+                if (!window.confirm('本季未指定来源的普通剧集都用「'+provider+'」的「'+c.name+'」'+(c.track?'（'+c.track+'）':'')+'？\n对所有可播放账号生效。手动指定、已校准和暂停的分集保持原样。')) return;
+                const seq=sequence;
+                a('reuse').disabled=true;
+                note('正在核对本季集序…');
+                try {
+                    const saved=await call(this.api,'Admin/Items/'+this.id+'/SeasonChoice',controller.signal,'PUT',{ticket:c.ticket});
+                    if (this.gone || seq!==sequence) return;
+                    if (saved.ticket && this.source==='ticket='+c.ticket) {
+                        this.source='ticket='+saved.ticket;
+                        const entry=a('sources').querySelector('[data-temporary]');
+                        if (entry) entry.value=this.source;
+                    }
+                    a('matches').hidden=true;
+                    found=[];
+                    note('已记住本季来源 · '+provider+' · '+c.name+'。已有分集设置保持不变。');
+                } catch(err) {
+                    if (!this.gone && seq===sequence && err.name!=='AbortError')
+                        note(errors[err.message] || '未能保存本季来源，请重新搜索。',true);
+                } finally {a('reuse').disabled=false;}
+            };
             const selectGroup=()=>{
                 choices.replaceChildren(new Option('请选择分集',''));
                 const entries=found.filter(c=>String(c.row)===groups.value);
@@ -734,9 +769,10 @@
                 if (expected.length===1 && details.season>0) choices.value=expected[0].ticket;
                 choices.disabled=!entries.length;
                 a('apply').disabled=!choices.value;
+                showReuse();
             };
             groups.onchange=selectGroup;
-            choices.onchange=()=>{a('apply').disabled=!choices.value;};
+            choices.onchange=()=>{a('apply').disabled=!choices.value;showReuse();};
             const use=async(seq,automatic)=>{
                 const c=found.find(x=>x.ticket===choices.value);
                 if (!c || seq!==sequence) return;
@@ -748,6 +784,7 @@
                 if (seq===sequence) loading=false;
                 if (seq!==sequence || this.gone) return;
                 a('apply').disabled=!choices.value;
+                showReuse();
                 note(loaded ? (automatic?'已自动匹配 · ':'本次播放 · ')+c.name+' · '+c.episode :
                     '未能切换，请重试或改选其他分集。',!loaded);
             };
@@ -769,7 +806,11 @@
                         {providerId:selected,keyword:automatic?null:input});
                     if (this.gone || seq!==sequence) return;
                     found=result.items;
-                    if (!found.length) {note('没有搜索结果，试试其他片名。',true);manual(true);return;}
+                    if (!found.length) {
+                        note(result.notInLibrary ? '御坂找到 '+result.notInLibrary+' 项，均未确认入库。请在御坂收录后重搜，或改选其他服务。' :
+                            '没有搜索结果，试试其他片名。',true);
+                        manual(true);return;
+                    }
                     const catalog=new Map();
                     for (const c of found) {
                         if (!catalog.has(c.row)) catalog.set(c.row,{name:c.name,count:0});
@@ -781,7 +822,7 @@
                     groups.value=best?String(best.row):catalog.size===1 ? String(found[0].row) : '';
                     selectGroup();
                     a('matches').hidden=false;
-                    note(catalog.size+' 部作品 · '+found.length+' 项'+(result.partial?' · 结果不完整，请缩小搜索范围':
+                    note(catalog.size+' 部作品 · '+found.length+' 项'+(result.notInLibrary?' · 已略过 '+result.notInLibrary+' 项未入库结果':'')+(result.partial?' · 结果不完整，请缩小搜索范围':
                         best ? ' · 可手动改选' : ' · 请选择作品和集数'));
                     if (best) {
                         choices.value=best.ticket;

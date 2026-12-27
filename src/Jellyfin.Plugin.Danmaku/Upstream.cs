@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Xml;
 using System.Text.RegularExpressions;
@@ -22,7 +24,9 @@ public sealed partial class Upstream(Storage storage) : IDisposable
     readonly SemaphoreSlim concurrent = new(3);
     readonly ConcurrentDictionary<string, Lazy<Task<Parsed>>> pending = new();
 
-    public void Dispose() { http.Dispose(); biliClient.Dispose(); cache.Dispose(); concurrent.Dispose(); }
+    readonly SearchIndex searches = new();
+
+    public void Dispose() { searches.Dispose(); http.Dispose(); biliClient.Dispose(); cache.Dispose(); concurrent.Dispose(); }
 
     private string Base(Provider p)
     {
@@ -97,21 +101,35 @@ public sealed partial class Upstream(Storage storage) : IDisposable
         return new { Ok = true, Version = version };
     }
 
-    static readonly Regex NumberedTitle = new(@"^\s*(?:【(?<track>[^】]{1,64})】\s*)?(?:第\s*(?<n>[0-9]{1,5})\s*[集话話](?=$|\s|[:：]))?",
-        RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
+    static readonly Regex NumberedTitle = new(
+        @"^\s*(?:【(?<track>[^】]{1,64})】\s*)?(?:(?:第\s*(?<n>[0-9]{1,5})\s*[集话話]|EP\.?\s*(?<n>[0-9]{1,5}))(?=$|\s|[:：\-]))?",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(50));
 
-    public async Task<List<Choice>> Search(Provider p, string keyword, CancellationToken ct, bool complete = false, Action? onPartial = null)
+    public Task<SearchPage> Search(Provider p, string keyword, long revision, CancellationToken ct, bool refresh = false)
     {
         if (string.IsNullOrWhiteSpace(keyword) || keyword.Length > 120 || keyword.Any(char.IsControl))
             throw new Problem("invalid-keyword");
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var query = keyword.Trim();
+        return searches.Get(p, query, revision, () => Query(p, query), ct, refresh);
+    }
+
+    internal void Remember(Provider provider, string keyword, long revision, SearchPage page) =>
+        searches.Remember(provider, keyword.Trim(), revision, page);
+
+    async Task<SearchPage> Query(Provider p, string keyword)
+    {
+        using var timeout = new CancellationTokenSource();
         timeout.CancelAfter(TimeSpan.FromSeconds(p.Kind == "logvar" ? 32 : 20));
         var path = "search/episodes?anime=" + Uri.EscapeDataString(keyword.Trim());
         using var doc = await Get(p, path, timeout.Token);
-        if (!doc.RootElement.TryGetProperty("animes", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        return ReadPage(p, keyword, doc.RootElement);
+    }
+
+    internal static SearchPage ReadPage(Provider p, string keyword, JsonElement root)
+    {
+        if (!root.TryGetProperty("animes", out var rows) || rows.ValueKind != JsonValueKind.Array)
             throw new Problem("provider-format", 502);
-        bool partial = doc.RootElement.TryGetProperty("hasMore", out var more) && more.ValueKind == JsonValueKind.True;
-        if (complete && partial) return [];
+        bool partial = root.TryGetProperty("hasMore", out var more) && more.ValueKind == JsonValueKind.True;
         var found = new List<Choice>();
         int group = 0;
         foreach (var row in rows.EnumerateArray())
@@ -119,7 +137,6 @@ public sealed partial class Upstream(Storage storage) : IDisposable
             group++;
             var name = Field(row, "animeTitle");
             partial |= name.Length >= 220 || row.TryGetProperty("hasMore", out var paged) && paged.ValueKind == JsonValueKind.True;
-            if (complete && partial) return [];
             if (name.Length == 0 || !row.TryGetProperty("episodes", out var episodes)
                 || episodes.ValueKind != JsonValueKind.Array) continue;
             foreach (var ep in episodes.EnumerateArray())
@@ -128,28 +145,32 @@ public sealed partial class Upstream(Storage storage) : IDisposable
                 if (!ValidId(id)) continue;
                 var title = Field(ep, "episodeTitle");
                 partial |= title.Length >= 220;
-                if (complete && partial) return [];
                 bool? available = ep.TryGetProperty("isLibrary", out var lib) &&
                     lib.ValueKind is JsonValueKind.True or JsonValueKind.False ? lib.GetBoolean() : null;
-                var reference = Field(ep, "url", 901);
-                if (!ValidReference(reference)) reference = "";
+                var reference = Field(ep, "url", 8193);
+                if (!ValidReference(reference))
+                {
+                    // LogVar can merge several upstream references or add query parameters.
+                    // Compare their opaque identities without saving a URL or following it.
+                    reference = p.Kind == "logvar" && reference.Length <= 8192 && !string.IsNullOrWhiteSpace(reference)
+                        ? "ref:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(reference))) : "";
+                }
                 var prefix = NumberedTitle.Match(title);
-                int? parsed = int.TryParse(prefix.Groups["n"].Value, out int number) ? number : null;
-                var raw = Field(ep, "episodeIndex");
-                int? index = raw.Length == 0 ? parsed :
-                    int.TryParse(raw, out var n) && (parsed == null || parsed == n) ? n : null;
+                int? index = int.TryParse(prefix.Groups["n"].Value, out var number) ? number : null;
+                foreach (var field in new[] { "episodeIndex", "episodeNumber" })
+                {
+                    var raw = Field(ep, field);
+                    if (raw.Length == 0) continue;
+                    if (!int.TryParse(raw, out var n) || index != null && index != n) { index = null; break; }
+                    index = n;
+                }
                 found.Add(new Choice(name, title, index, available,
                     new Source { ProviderId = p.Id, EpisodeId = id, Reference = reference, Keyword = keyword, Title = title },
                     group, prefix.Groups["track"].Value));
-                if (found.Count >= 800)
-                {
-                    onPartial?.Invoke();
-                    return complete ? [] : found;
-                }
+                if (found.Count >= 800) return new SearchPage(found, true);
             }
         }
-        if (partial) onPartial?.Invoke();
-        return found;
+        return new SearchPage(found, partial);
     }
 
     public static bool ValidId(string? id) => id is { Length: > 0 and <= 27 } && id.All(char.IsAsciiDigit);
@@ -200,11 +221,11 @@ public sealed partial class Upstream(Storage storage) : IDisposable
         if (bili != null && p.Kind != "direct" && (p.Kind != "logvar" || !VideoId.IsMatch(bili))) throw new Problem("invalid-video");
         var key = JsonSerializer.Serialize(new { revision, source, bili });
         if (cache.TryGetValue(key, out Parsed? hit) && hit != null) return hit;
-        var lazy = pending.GetOrAdd(key, _ => new Lazy<Task<Parsed>>(() => FetchCore(key, p, source, bili)));
+        var lazy = pending.GetOrAdd(key, _ => new Lazy<Task<Parsed>>(() => FetchCore(key, p, source, revision, bili)));
         return await lazy.Value.WaitAsync(ct);
     }
 
-    async Task<Parsed> FetchCore(string key, Provider p, Source source, string? bili)
+    async Task<Parsed> FetchCore(string key, Provider p, Source source, long revision, string? bili)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(38));
         var ct = timeout.Token;
@@ -222,12 +243,11 @@ public sealed partial class Upstream(Storage storage) : IDisposable
                 var id = source.EpisodeId;
                 if (p.Kind == "logvar" && source.Keyword.Length != 0)
                 {
-                    var current = await Search(p, source.Keyword, ct);
-                    var matches = current.Where(c => source.Reference.Length > 0
-                        ? c.Source.Reference == source.Reference && c.Source.Title == source.Title
-                        : c.Source.Title == source.Title && c.Source.EpisodeId == source.EpisodeId).ToList();
-                    if (matches.Count != 1) throw new Problem("source-expired", 409);
-                    id = matches[0].Source.EpisodeId;
+                    var current = await Search(p, source.Keyword, revision, ct);
+                    var match = Resolve(current.Items, source);
+                    if (match == null && current.Cached)
+                        match = Resolve((await Search(p, source.Keyword, revision, ct, refresh: true)).Items, source);
+                    id = match ?? throw new Problem("source-expired", 409);
                 }
                 var route = "comment/" + id + "?format=json&withRelated=true&duration=true";
                 if (bili != null)
@@ -261,6 +281,14 @@ public sealed partial class Upstream(Storage storage) : IDisposable
         }
         catch (OperationCanceledException) { throw new Problem("provider-timeout", 504); }
         finally { pending.TryRemove(key, out _); }
+    }
+
+    internal static string? Resolve(List<Choice> choices, Source source)
+    {
+        var ids = choices.Where(c => c.Source.Title == source.Title &&
+            (source.Reference.Length > 0 ? c.Source.Reference == source.Reference :
+                c.Source.EpisodeId == source.EpisodeId)).Select(c => c.Source.EpisodeId).Take(2).ToArray();
+        return ids.Length == 1 ? ids[0] : null;
     }
 
     private void Keep(string key, Parsed response)
