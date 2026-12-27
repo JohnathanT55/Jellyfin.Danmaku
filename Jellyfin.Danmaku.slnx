@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Jellyfin.Plugin.Danmaku/Jellyfin.Plugin.Danmaku.csproj" />
+  </Folder>
+</Solution>
