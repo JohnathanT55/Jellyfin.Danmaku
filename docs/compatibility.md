@@ -1,6 +1,6 @@
 # Jellyfin 兼容性与验证范围
 
-0.4.0.0 提供两个安装包，按 Jellyfin Server 的版本选择[对应订阅](operations.md)。已安装 12.x 版的用户可以继续用原来的地址。
+从 0.4.1 起，Jellyfin 12.x 与 10.11.x 共用[一个订阅地址](operations.md)。下表区分各版本的编译、Web 检查和既往实播结果。
 
 | Jellyfin Server | 构建及程序集引用 | Jellyfin Web | 播放测试 |
 | --- | --- | --- | --- |
@@ -11,7 +11,9 @@
 | 10.11.1 | 缺少对应的 Jellyfin.Controller 包 | 对应源码标签 | 未实播 |
 | 10.10.7 | 用户模型与权限接口不同，无法直接编译 | — | 不提供安装包 |
 
-[官方升级说明](https://jellyfin.org/posts/jellyfin-release-12.0/)要求 10.11 插件针对 12 重新构建。两个包分别引用 [Jellyfin.Controller 12.0.0](https://www.nuget.org/packages/Jellyfin.Controller/12.0.0) 和 [10.11.0](https://www.nuget.org/packages/Jellyfin.Controller/10.11.0)。[安装器](https://github.com/jellyfin/jellyfin/blob/v12.4/Emby.Server.Implementations/Updates/InstallationManager.cs#L231-L257) 按最低 ABI 筛选，因此分开维护清单。
+[官方升级说明](https://jellyfin.org/posts/jellyfin-release-12.0/)要求 10.11 插件针对 12 重新构建。两个包分别引用 [Jellyfin.Controller 12.0.0](https://www.nuget.org/packages/Jellyfin.Controller/12.0.0) 和 [10.11.0](https://www.nuget.org/packages/Jellyfin.Controller/10.11.0)。[安装器](https://github.com/jellyfin/jellyfin/blob/v12.4/Emby.Server.Implementations/Updates/InstallationManager.cs#L231-L257) 先按最低 ABI 筛选，再优先选择可用的最高版本。同一发行版的 12.x 包末位为 `.1`，10.11.x 包为 `.0`。例如 10.11 只会选到 0.4.1.0，12.x 默认选择 0.4.1.1。
+
+GitHub Actions 用[离线选包测试](../tools/check_selection.py)读取构建出的清单与 ZIP，模拟 10.11.0–10.11.11 和 12.0–12.4 的首次安装和更新，检查 10.10.7 无可用版本、当前版本不会重复更新、旧订阅和新订阅内容一致。选包测试不启动服务器。
 
 ## 不启动额外 Jellyfin 的测试
 

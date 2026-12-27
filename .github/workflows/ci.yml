@@ -38,16 +38,16 @@ jobs:
         run: dotnet run --project tests/Compatibility -c Release
       - name: Compile against the supported Jellyfin packages
         run: ./tools/check_server_compat.ps1 -All
-      - name: Build and verify release catalogs
+      - name: Build both packages and the unified catalog
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           ./tools/package.ps1
           ./tools/package.ps1 -Legacy
           [xml]$project = Get-Content ./src/Jellyfin.Plugin.Danmaku/Jellyfin.Plugin.Danmaku.csproj -Raw
-          $version = $project.Project.PropertyGroup.Version
-          python3 tools/manifest.py --zip ".artifacts/Danmaku_$version.zip" --repo "$env:GITHUB_REPOSITORY" `
-            --notes "releases/$version.md" --output .artifacts/release
-          python3 tools/manifest.py --legacy --zip ".artifacts/legacy/Danmaku_$version.zip" --repo "$env:GITHUB_REPOSITORY" `
-            --notes "releases/$version.md" --output .artifacts/release
-          Set-Location .artifacts/release
-          sha256sum --check "Danmaku_$version.zip.sha256" "Danmaku_10.11_$version.zip.sha256"
+          $series = $project.Project.PropertyGroup.ReleaseVersion
+          "RELEASE_VERSION=$series" >> $env:GITHUB_ENV
+          python3 tools/manifest.py --zip ".artifacts/Danmaku_$series.1.zip" `
+            --legacy-zip ".artifacts/legacy/Danmaku_$series.0.zip" --repo "$env:GITHUB_REPOSITORY" `
+            --notes "releases/$series.md" --output .artifacts/release
+      - name: Verify Jellyfin package auto-selection for installs and upgrades
+        run: python3 -B tools/check_selection.py .artifacts/release --version "$env:RELEASE_VERSION" --repo "$env:GITHUB_REPOSITORY"

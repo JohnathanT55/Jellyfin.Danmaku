@@ -7,7 +7,9 @@
     <NuGetLockFilePath Condition="'$(Legacy)' == 'true'">$(MSBuildProjectDirectory)/packages.legacy.lock.json</NuGetLockFilePath>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.4.0.0</Version>
+    <ReleaseVersion>0.4.1</ReleaseVersion>
+    <Version>$(ReleaseVersion).1</Version>
+    <Version Condition="'$(Legacy)' == 'true'">$(ReleaseVersion).0</Version>
     <RootNamespace>Jellyfin.Plugin.Danmaku</RootNamespace>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>

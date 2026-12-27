@@ -16,7 +16,8 @@ if ($IsWindows -and (Test-Path -LiteralPath $localSdk -PathType Leaf)) {
 }
 $csproj = Join-Path $project 'Jellyfin.Plugin.Danmaku.csproj'
 [xml]$metadata = Get-Content -LiteralPath $csproj -Raw
-$version = [string]$metadata.Project.PropertyGroup.Version
+$series = [string]$metadata.Project.PropertyGroup.ReleaseVersion
+$version = if ($Legacy) { "$series.0" } else { "$series.1" }
 $folder = if ($Configuration -eq 'Release') { '.artifacts' } else { '.artifacts/debug' }
 $framework = 'net10.0'
 $lockName = 'packages.lock.json'
@@ -40,6 +41,9 @@ if ($LASTEXITCODE) { throw 'Build failed' }
 $dll = Join-Path $project "bin/$Configuration/$framework/Jellyfin.Plugin.Danmaku.dll"
 $file = Join-Path $dest 'Jellyfin.Plugin.Danmaku.dll'
 Copy-Item -LiteralPath $dll -Destination $file -Force
+if ([Reflection.AssemblyName]::GetAssemblyName($file).Version.ToString() -ne $version) {
+    throw "Compiled assembly version differs from $version"
+}
 $meta = [ordered]@{
     category='General'
     guid='6622d11b-15b9-4bef-aa3d-9f7bd500b62d'

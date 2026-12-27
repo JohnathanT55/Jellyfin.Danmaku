@@ -13,21 +13,15 @@
 
 ## 安装插件
 
-用管理员账号打开 **控制台 → 插件 → 管理存储库 → ＋**，名称填 `Jellyfin 在线弹幕`。按服务器版本复制对应的存储库 URL。
-
-**Jellyfin 12.x**
+用管理员账号打开 **控制台 → 插件 → 管理存储库 → ＋**，名称填 `Jellyfin 在线弹幕`。Jellyfin 12.x 和 10.11.x（预览）共用以下存储库 URL。
 
 ```text
 https://github.com/JohnathanT55/Jellyfin.Danmaku/releases/latest/download/manifest.json
 ```
 
-**Jellyfin 10.11.x（预览）**
+保存后回到 **插件 → 查看所有插件**，找到 **Danmaku**。保留默认版本，Jellyfin 会自动选择适合当前服务器的安装包。安装完成后重启 Jellyfin。
 
-```text
-https://github.com/JohnathanT55/Jellyfin.Danmaku/releases/latest/download/manifest-10.11.json
-```
-
-保存后回到 **插件 → 查看所有插件**，找到 **Danmaku**，安装并重启 Jellyfin。
+已添加过存储库的用户可以继续使用原地址，无需重复添加。
 
 也可从 [Releases](https://github.com/JohnathanT55/Jellyfin.Danmaku/releases/latest) 下载对应的 ZIP，解压到插件目录。参见[手动安装和跨版本升级](docs/operations.md)与[版本验证记录](docs/compatibility.md)。
 
@@ -39,8 +33,8 @@ https://github.com/JohnathanT55/Jellyfin.Danmaku/releases/latest/download/manife
 
 | 你想怎么用 | 选择的服务 | 如何配置 |
 | --- | --- | --- |
-| 播放时在线搜索 | LogVar / danmu_api | 填 `https://danmu.example.org` 这样的基础地址，客户端令牌单独填。可以只配这一项 |
-| 复用已有弹幕库 | 御坂网络 | 填 Jellyfin 可达的地址，如 `http://misaka:7768`，再填客户端令牌。先在御坂收录分集 |
+| 播放时在线搜索 | [LogVar / danmu_api](https://github.com/huangxd-/danmu_api) | 填 `https://danmu.example.org` 这样的基础地址，客户端令牌单独填。可以只配这一项 |
+| 复用已有弹幕库 | [御坂网络](https://github.com/l429609201/misaka_danmu_server) | 填 Jellyfin 可达的地址，如 `http://misaka:7768`，再填客户端令牌。先在御坂收录分集 |
 | 接入其他服务 | 弹弹 play 兼容 API | 需支持分集搜索和按数字分集 ID 获取 JSON 弹幕 |
 
 ![将 LogVar 设为首选弹幕服务](docs/images/setup.png)
@@ -61,6 +55,6 @@ https://github.com/JohnathanT55/Jellyfin.Danmaku/releases/latest/download/manife
 
 ## 项目资料
 
-[使用指南](docs/guide.md) · [旧版功能对照](docs/legacy-features.md) · [兼容性](docs/compatibility.md) · [架构](docs/architecture.md) · [验收](docs/acceptance.md) · [构建与发布](docs/releasing.md) · [反馈问题](https://github.com/JohnathanT55/Jellyfin.Danmaku/issues)
+[使用指南](docs/guide.md) · [兼容性](docs/compatibility.md) · [架构](docs/architecture.md) · [验收](docs/acceptance.md) · [构建与发布](docs/releasing.md) · [反馈问题](https://github.com/JohnathanT55/Jellyfin.Danmaku/issues)
 
 插件代码采用 [GPL v3](LICENSE)。简繁字典来自 [OpenCC](src/Jellyfin.Plugin.Danmaku/Web/OpenCC/NOTICE.txt)，遵循 [Apache 2.0](src/Jellyfin.Plugin.Danmaku/Web/OpenCC/LICENSE.txt)。

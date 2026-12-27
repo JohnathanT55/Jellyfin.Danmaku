@@ -5,15 +5,15 @@
 ## 从 Jellyfin 插件存储库安装
 
 1. 打开 **控制台 → 插件 → 管理存储库 → ＋**。
-2. 名称填 `Jellyfin 在线弹幕`，按下表选择服务器对应的存储库 URL，保存。
-3. 在 **插件 → 查看所有插件** 里安装 **Danmaku**，等待完成后重启 Jellyfin。
+2. 名称填 `Jellyfin 在线弹幕`，存储库 URL 填 `https://github.com/JohnathanT55/Jellyfin.Danmaku/releases/latest/download/manifest.json`，保存。
+3. 在 **插件 → 查看所有插件** 里打开 **Danmaku**，保留 Jellyfin 自动选择的默认版本，安装后重启服务器。
 
-| 服务器 | 存储库 URL | 手动安装包 |
+旧版 10.11 订阅仍然有效。每台服务器只需添加一次。若手动选择版本，请按下表核对，12.x 的列表中也可能显示 10.11 的安装包。
+
+| Jellyfin Server | 本次默认版本 | 手动安装包 |
 | --- | --- | --- |
-| 12.x | `https://github.com/JohnathanT55/Jellyfin.Danmaku/releases/latest/download/manifest.json` | `Danmaku_0.4.0.0.zip` |
-| 10.11.x 预览 | `https://github.com/JohnathanT55/Jellyfin.Danmaku/releases/latest/download/manifest-10.11.json` | `Danmaku_10.11_0.4.0.0.zip` |
-
-同一台服务器只添加对应的一个地址。详见[版本验证记录](compatibility.md)。
+| 12.x | 0.4.1.1 | `Danmaku_0.4.1.1.zip` |
+| 10.11.x（预览） | 0.4.1.0 | `Danmaku_10.11_0.4.1.0.zip` |
 
 ## 第一次使用
 
@@ -24,30 +24,30 @@
 
 ## 从发布页手动安装
 
-存储库不可用时，从 [GitHub Releases](https://github.com/JohnathanT55/Jellyfin.Danmaku/releases) 下载对应版本的 ZIP 和校验文件。以 Jellyfin 12.x 和插件 0.4.0.0 为例，应选择 `Danmaku_0.4.0.0.zip` 和 `Danmaku_0.4.0.0.zip.sha256`。GitHub 自动生成的 `Source code` 压缩包只含源码。
+存储库不可用时，从 [GitHub Releases](https://github.com/JohnathanT55/Jellyfin.Danmaku/releases) 下载对应版本的 ZIP 和校验文件。以 Jellyfin 12.x 和插件 0.4.1.1 为例，应选择 `Danmaku_0.4.1.1.zip` 和 `Danmaku_0.4.1.1.zip.sha256`。GitHub 自动生成的 `Source code` 压缩包只含源码。
 
 1. 将两个文件放在同一目录，按下方命令核对 SHA-256。校验值不一致时停止安装，重新从可信来源下载。
-2. 确认 Jellyfin 的插件目录和写入权限，等无人播放后停止服务。在插件目录中新建 `Danmaku_0.4.0.0` 文件夹。实际使用其他版本时，将文件名和目录名中的版本号一起替换。
-3. 解压 ZIP。`Jellyfin.Plugin.Danmaku.dll` 与 `meta.json` 应直接位于该版本文件夹内，避免再嵌套一层。Docker 常见容器内路径为 `/config/plugins/Danmaku_0.4.0.0/`，修改宿主机文件时请先确认 `/config` 的挂载位置。其他平台请参考 [Jellyfin 插件目录说明](https://jellyfin.org/docs/general/server/plugins/)。
+2. 确认 Jellyfin 的插件目录和写入权限，等无人播放后停止服务。在插件目录中新建 `Danmaku_0.4.1.1` 文件夹。实际使用其他版本时，将文件名和目录名中的版本号一起替换。
+3. 解压 ZIP。`Jellyfin.Plugin.Danmaku.dll` 与 `meta.json` 应直接位于该版本文件夹内，避免再嵌套一层。Docker 常见容器内路径为 `/config/plugins/Danmaku_0.4.1.1/`，修改宿主机文件时请先确认 `/config` 的挂载位置。其他平台请参考 [Jellyfin 插件目录说明](https://jellyfin.org/docs/general/server/plugins/)。
 4. 启动 Jellyfin，确认插件版本并按上方步骤配置。管理员无需在服务器安装开发环境。要自行编译，请看[构建与发布](releasing.md)。
 
 **Linux** 在下载目录执行，确认结果为 `OK`。
 
 ```sh
-sha256sum -c Danmaku_0.4.0.0.zip.sha256
+sha256sum -c Danmaku_0.4.1.1.zip.sha256
 ```
 
 **Windows PowerShell** 在下载目录执行，确认结果为 `True`。
 
 ```powershell
-$zip = 'Danmaku_0.4.0.0.zip'
+$zip = 'Danmaku_0.4.1.1.zip'
 $expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]
 (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -eq $expected
 ```
 
 ## 升级已有安装
 
-**Jellyfin 从 10.11 升到 12**　先备份数据目录和密钥，移除 10.11 专用订阅，按照 [Jellyfin 升级说明](https://jellyfin.org/posts/jellyfin-release-12.0/) 在升级前卸载旧插件，升级后添加 12.x 订阅重新安装。两个包的插件版本号相同，使用的服务端程序集不同。
+**Jellyfin 从 10.11 升到 12**　可以保留原存储库。先备份数据目录和密钥，按照 [Jellyfin 升级说明](https://jellyfin.org/posts/jellyfin-release-12.0/) 在升级前卸载旧插件，升级后从同一存储库重新安装默认版本。重启后核对服务、媒体库和分集绑定。
 
 **同一代服务器内更新**
 

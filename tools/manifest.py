@@ -68,15 +68,17 @@ def asset_name(version, legacy):
     return f"{prefix}_{version}.zip"
 
 
-def asset_url(repo, version, legacy=False):
-    return f"https://github.com/{repo}/releases/download/v{version}/{asset_name(version, legacy)}"
+# Releases before unified publication used four-part tags. The first 10.11
+# preview reused 0.4.0.0, so only the original primary catalog is imported.
+HISTORICAL = {"0.3.0.0": "12.4.0.0", "0.4.0.0": ABI}
 
 
-def catalog_name(legacy):
-    return "manifest-10.11.json" if legacy else "manifest.json"
+def asset_url(repo, version, legacy):
+    tag = version if version in HISTORICAL else version.rsplit(".", 1)[0]
+    return f"https://github.com/{repo}/releases/download/v{tag}/{asset_name(version, legacy)}"
 
 
-def history(path, repo, legacy=False):
+def history(path, repo):
     if path is None:
         return {}
     data = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -89,49 +91,63 @@ def history(path, repo, legacy=False):
         require(isinstance(row, dict) and all(isinstance(row.get(k), str) for k in VERSION_KEYS),
                 "Incomplete previous version")
         version = row["version"]
-        version_key(version)
-        # The original public release targeted 12.4 before the 12.x ABI floor was lowered.
-        abi = LEGACY_ABI if legacy else ABI
-        original = not legacy and version == "0.3.0.0" and row["targetAbi"] == "12.4.0.0"
-        require(row["targetAbi"] == abi or original, "Unexpected ABI in previous manifest")
+        key = version_key(version)
+        legacy = version not in HISTORICAL and key[-1] == 0
+        if version not in HISTORICAL:
+            require(key >= (0, 4, 1, 0) and key[-1] in (0, 1), "Unexpected build number")
+        abi = HISTORICAL.get(version, LEGACY_ABI if legacy else ABI)
+        require(row["targetAbi"] == abi, "Unexpected ABI in previous manifest")
         timestamp(row["timestamp"])
         require(version not in records, "Duplicate version in previous manifest")
         require(row["sourceUrl"] == asset_url(repo, version, legacy), "Unexpected release URL in previous manifest")
         require(re.fullmatch(r"[0-9a-fA-F]{32}", row["checksum"]), "Invalid previous ZIP checksum")
         records[version] = {k: row[k] for k in VERSION_KEYS}
+    for version in records.keys() - HISTORICAL.keys():
+        prefix, suffix = version.rsplit(".", 1)
+        require(f"{prefix}.{1 - int(suffix)}" in records, "Missing matching build in previous manifest")
     return records
 
 
-def build(archive, repo, notes, output, previous=None, published=None, legacy=False):
+def build(archive, legacy_archive, repo, notes, output, previous=None, published=None):
     require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+", repo)
             and repo.split("/")[1] not in (".", ".."), "Expected a GitHub owner/repository")
-    blob = archive.read_bytes()
-    abi = LEGACY_ABI if legacy else ABI
-    info, version = package(blob, archive.name, abi)
+    modern, legacy = archive.read_bytes(), legacy_archive.read_bytes()
+    info, current = package(modern, archive.name, ABI)
+    other, preview = package(legacy, legacy_archive.name, LEGACY_ABI)
+    require(info == other, "Inconsistent plugin metadata")
+    key = version_key(current)
+    require(key >= (0, 4, 1, 1) and key[-1] == 1 and version_key(preview) == key[:-1] + (0,),
+            "Expected matching .1 and .0 builds of the same release")
     changes = notes.read_text(encoding="utf-8-sig").strip()
     require(changes, "Release notes are empty")
-    records = history(previous, repo, legacy)
-    # Jellyfin verifies the MD5 of the exact ZIP served by sourceUrl.
-    checksum = hashlib.md5(blob, usedforsecurity=False).hexdigest()
-    entry = dict(version=version, changelog=changes, targetAbi=abi, sourceUrl=asset_url(repo, version, legacy),
-                 checksum=checksum, timestamp=timestamp(published))
-    if version in records:
-        old = records[version]
-        require(old["checksum"].lower() == checksum and old["targetAbi"] == abi,
-                "Version already published with a different ZIP or ABI")
-        entry["timestamp"] = old["timestamp"]
-    records[version] = entry
-    versions = [records[v] for v in sorted(records, key=version_key, reverse=True)]
+    records = history(previous, repo)
+    require(not records or key >= max(map(version_key, records)), "Cannot publish an older release")
+    date = timestamp(published)
+    assets = {}
+    for version, blob, abi in ((current, modern, ABI), (preview, legacy, LEGACY_ABI)):
+        is_legacy = abi == LEGACY_ABI
+        # Jellyfin verifies the MD5 of the exact ZIP served by sourceUrl.
+        checksum = hashlib.md5(blob, usedforsecurity=False).hexdigest()
+        old = records.get(version)
+        if old:
+            require(old["checksum"].lower() == checksum, "Version already published with a different ZIP")
+        records[version] = dict(version=version, changelog=changes, targetAbi=abi,
+                                sourceUrl=asset_url(repo, version, is_legacy), checksum=checksum,
+                                timestamp=old["timestamp"] if old else date)
+        target = output / asset_name(version, is_legacy)
+        require(not target.exists() or target.read_bytes() == blob, "Output already contains a different ZIP")
+        assets[target] = blob
+
     output.mkdir(parents=True, exist_ok=True)
-    target = output / asset_name(version, legacy)
-    if target.exists():
-        require(target.read_bytes() == blob, "Output already contains a different ZIP for this version")
-    else:
+    for target, blob in assets.items():
         target.write_bytes(blob)
-    digest = hashlib.sha256(blob).hexdigest()
-    (output / (target.name + ".sha256")).write_text(f"{digest}  {target.name}\n", encoding="ascii", newline="\n")
-    body = json.dumps([dict(info, versions=versions)], ensure_ascii=False, indent=2)
-    (output / catalog_name(legacy)).write_text(body + "\n", encoding="utf-8", newline="\n")
+        digest = hashlib.sha256(blob).hexdigest()
+        (output / (target.name + ".sha256")).write_text(f"{digest}  {target.name}\n", encoding="ascii", newline="\n")
+    versions = [records[v] for v in sorted(records, key=version_key, reverse=True)]
+    body = json.dumps([dict(info, versions=versions)], ensure_ascii=False, indent=2) + "\n"
+    # Keep existing 10.11 subscriptions working, including after a server upgrade.
+    for filename in ("manifest.json", "manifest-10.11.json"):
+        (output / filename).write_text(body, encoding="utf-8", newline="\n")
 
 
 def main():
@@ -140,15 +156,15 @@ def main():
     parser.add_argument("--repo", required=True, help="GitHub owner/repository")
     parser.add_argument("--notes", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--legacy", action="store_true", help="Publish the Jellyfin 10.11 package and manifest-10.11.json")
-    parser.add_argument("--previous", type=Path, help="Previous manifest for the same Jellyfin series")
+    parser.add_argument("--legacy-zip", dest="legacy_archive", required=True, type=Path)
+    parser.add_argument("--previous", type=Path, help="Previous primary manifest.json")
     parser.add_argument("--timestamp", dest="published", help="UTC timestamp, e.g. 2026-12-27T18:00:00Z")
     args = parser.parse_args()
     try:
         build(**vars(args))
     except (OSError, BadZipFile, ValueError) as error:
         parser.error(str(error))
-    print(f"Generated {args.output / catalog_name(args.legacy)}")
+    print(f"Generated {args.output / 'manifest.json'}")
 
 
 if __name__ == "__main__":
