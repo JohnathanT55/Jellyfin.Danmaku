@@ -11,8 +11,10 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 GUID = "6622d11b-15b9-4bef-aa3d-9f7bd500b62d"
-NAME = "Danmaku"
-COVER = Path(__file__).resolve().parents[1] / "docs/images/danmaku-rooftop.jpg"
+NAME = "MakuFlow"
+# Existing release URLs and archive names stay stable across display name changes.
+ARCHIVE_PREFIX = "Danmaku"
+COVER = Path(__file__).resolve().parents[1] / "docs/images/makuflow-rooftop.jpg"
 DLL = "Jellyfin.Plugin.Danmaku.dll"
 ABI = "12.0.0.0"
 LEGACY_ABI = "10.11.0.0"
@@ -42,9 +44,10 @@ def timestamp(value):
     return instant.isoformat().replace("+00:00", "Z")
 
 
-def identity(data):
-    require(isinstance(data, dict) and data.get("guid") == GUID and data.get("name") == NAME,
-            "Expected the Danmaku plugin and its original GUID")
+def identity(data, *, previous=False):
+    names = (NAME, "Danmaku") if previous else (NAME,)
+    require(isinstance(data, dict) and data.get("guid") == GUID and data.get("name") in names,
+            "Expected the MakuFlow plugin and its original GUID")
 
 
 def package(blob, filename, abi=ABI):
@@ -60,12 +63,12 @@ def package(blob, filename, abi=ABI):
     require(all(isinstance(meta.get(k), str) and meta[k].strip() for k in PACKAGE_KEYS), "Incomplete package metadata")
     version = meta.get("version")
     version_key(version)
-    require(filename == f"{NAME}_{version}.zip", "ZIP filename and manifest version differ")
+    require(filename == f"{ARCHIVE_PREFIX}_{version}.zip", "ZIP filename and manifest version differ")
     return {key: meta[key] for key in PACKAGE_KEYS}, version
 
 
 def asset_name(version, legacy):
-    prefix = f"{NAME}_10.11" if legacy else NAME
+    prefix = f"{ARCHIVE_PREFIX}_10.11" if legacy else ARCHIVE_PREFIX
     return f"{prefix}_{version}.zip"
 
 
@@ -84,7 +87,7 @@ def history(path, repo):
         return {}
     data = json.loads(path.read_text(encoding="utf-8-sig"))
     require(isinstance(data, list) and len(data) == 1, "Use the previous single-plugin manifest from this release line")
-    identity(data[0])
+    identity(data[0], previous=True)
     versions = data[0].get("versions")
     require(isinstance(versions, list) and versions, "Previous manifest has no versions")
     records = {}
@@ -100,9 +103,16 @@ def history(path, repo):
         require(row["targetAbi"] == abi, "Unexpected ABI in previous manifest")
         timestamp(row["timestamp"])
         require(version not in records, "Duplicate version in previous manifest")
-        require(row["sourceUrl"] == asset_url(repo, version, legacy), "Unexpected release URL in previous manifest")
+        url = asset_url(repo, version, legacy)
+        allowed = {url}
+        # Catalogs published before the repository rename still use the original slug.
+        if repo == "JohnathanT55/MakuFlow" and key <= (0, 4, 1, 1):
+            for old_repo in ("JohnathanT55/Jellyfin.Danmaku", "JohnathanT55/LiuMuDanmaku"):
+                allowed.add(asset_url(old_repo, version, legacy))
+        require(row["sourceUrl"] in allowed, "Unexpected release URL in previous manifest")
         require(re.fullmatch(r"[0-9a-fA-F]{32}", row["checksum"]), "Invalid previous ZIP checksum")
         records[version] = {k: row[k] for k in VERSION_KEYS}
+        records[version]["sourceUrl"] = url
     for version in records.keys() - HISTORICAL.keys():
         prefix, suffix = version.rsplit(".", 1)
         require(f"{prefix}.{1 - int(suffix)}" in records, "Missing matching build in previous manifest")

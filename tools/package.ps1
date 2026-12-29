@@ -47,10 +47,10 @@ if ([Reflection.AssemblyName]::GetAssemblyName($file).Version.ToString() -ne $ve
 $meta = [ordered]@{
     category='General'
     guid='6622d11b-15b9-4bef-aa3d-9f7bd500b62d'
-    name='Danmaku'
+    name='MakuFlow'
     description='在 Jellyfin 内置 Web 播放器显示弹幕。支持御坂网络、LogVar、B 站链接和本地 XML，按账号保存显示偏好。'
-    overview='Jellyfin 在线弹幕 · 自动匹配、手动选集与时间调整'
-    owner='Jellyfin.Danmaku'
+    overview='流幕 MakuFlow · Jellyfin 在线弹幕 · 自动匹配、手动选集与时间调整'
+    owner='JohnathanT55'
     version=$version
     targetAbi="$controller.0"
     status='Active'

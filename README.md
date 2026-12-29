@@ -1,8 +1,12 @@
-# <img src="docs/images/danmaku.svg" width="42" height="42" align="center" alt=""> Jellyfin 在线弹幕
+![流幕 MakuFlow · 夕阳下驶过海岸的列车](docs/images/makuflow-coast.jpg)
 
-在 Jellyfin 自带的 Web 播放器里看弹幕。管理员配置一次，能播放所选媒体库的用户就可以用。支持 [LogVar / danmu_api](https://github.com/huangxd-/danmu_api)、[御坂网络](https://github.com/l429609201/misaka_danmu_server) 和弹弹 play 兼容接口。
+# <img src="docs/images/danmaku.svg" width="42" height="42" align="top" alt=""> 流幕 MakuFlow
 
-[安装插件](#安装插件) · [第一次设置](#第一次设置) · [使用指南](docs/guide.md) · [下载最新版](https://github.com/JohnathanT55/Jellyfin.Danmaku/releases/latest)
+[![最新版本](https://img.shields.io/github/v/release/JohnathanT55/MakuFlow?label=release&color=087fbd)](https://github.com/JohnathanT55/MakuFlow/releases/latest) [![Jellyfin 12.x 和 10.11.x 预览版](https://img.shields.io/badge/Jellyfin-12.x%20%7C%2010.11.x%20preview-7655c4?logo=jellyfin&logoColor=white)](docs/compatibility.md) [![构建与测试](https://img.shields.io/github/actions/workflow/status/JohnathanT55/MakuFlow/ci.yml?branch=main&label=build)](https://github.com/JohnathanT55/MakuFlow/actions/workflows/ci.yml) [![许可证 GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-729e10)](LICENSE)
+
+**适用于 Jellyfin Web 的在线弹幕插件。** 播放时自动匹配剧集，也能手动选集、贴 B 站链接或读取本地 XML。管理员配置一次，能播放所选媒体库的用户就可以用。支持 LogVar / danmu_api、御坂网络和弹弹 play 兼容接口。
+
+[安装插件](#安装插件) · [第一次设置](#第一次设置) · [使用指南](docs/guide.md) · [下载最新版](https://github.com/JohnathanT55/MakuFlow/releases/latest)
 
 ![《86－不存在的战区－》第一集在 Jellyfin Web 中的实际弹幕效果](docs/images/playback.jpg)
 
@@ -13,17 +17,17 @@
 
 ## 安装插件
 
-用管理员账号打开 **控制台 → 插件 → 管理存储库 → ＋**，名称填 `Jellyfin 在线弹幕`。Jellyfin 12.x 和 10.11.x（预览）共用以下存储库 URL。
+用管理员账号打开 **控制台 → 插件 → 管理存储库 → ＋**，名称可填 `流幕 MakuFlow`。Jellyfin 12.x 和 10.11.x（预览）共用以下存储库 URL。
 
 ```text
-https://github.com/JohnathanT55/Jellyfin.Danmaku/releases/latest/download/manifest.json
+https://github.com/JohnathanT55/MakuFlow/releases/latest/download/manifest.json
 ```
 
-保存后回到 **插件 → 查看所有插件**，找到 **Danmaku**。保留默认版本，Jellyfin 会自动选择适合当前服务器的安装包。安装完成后重启 Jellyfin。
+保存后回到 **插件 → 查看所有插件**，找到 **MakuFlow**。保留默认版本，Jellyfin 会自动选择适合当前服务器的安装包。安装完成后重启 Jellyfin。
 
-已添加过存储库的用户可以继续使用原地址，无需重复添加。
+已经订阅过 `Jellyfin.Danmaku` 或 `LiuMuDanmaku` 的用户可以继续使用原地址，无需重复添加。
 
-也可从 [Releases](https://github.com/JohnathanT55/Jellyfin.Danmaku/releases/latest) 下载对应的 ZIP，解压到插件目录。参见[手动安装和跨版本升级](docs/operations.md)与[版本验证记录](docs/compatibility.md)。
+也可从 [Releases](https://github.com/JohnathanT55/MakuFlow/releases/latest) 下载对应的 ZIP，解压到插件目录。参见[手动安装和跨版本升级](docs/operations.md)与[版本验证记录](docs/compatibility.md)。
 
 ## 第一次设置
 
@@ -55,6 +59,14 @@ https://github.com/JohnathanT55/Jellyfin.Danmaku/releases/latest/download/manife
 
 ## 项目资料
 
-[使用指南](docs/guide.md) · [兼容性](docs/compatibility.md) · [架构](docs/architecture.md) · [验收](docs/acceptance.md) · [构建与发布](docs/releasing.md) · [反馈问题](https://github.com/JohnathanT55/Jellyfin.Danmaku/issues)
+[使用指南](docs/guide.md) · [兼容性](docs/compatibility.md) · [架构](docs/architecture.md) · [验收](docs/acceptance.md) · [构建与发布](docs/releasing.md) · [反馈问题](https://github.com/JohnathanT55/MakuFlow/issues)
+
+## 相关链接
+
+- [御坂网络（Misaka Danmu Server）](https://github.com/l429609201/misaka_danmu_server) · 自建弹幕库，管理作品和分集
+- [LogVar / danmu_api](https://github.com/huangxd-/danmu_api) · 在线搜索和聚合多平台弹幕
+- [LINUX DO](https://linux.do/) · 技术交流社区
+
+## 开源协议
 
 插件代码采用 [GPL v3](LICENSE)。简繁字典来自 [OpenCC](src/Jellyfin.Plugin.Danmaku/Web/OpenCC/NOTICE.txt)，遵循 [Apache 2.0](src/Jellyfin.Plugin.Danmaku/Web/OpenCC/LICENSE.txt)。

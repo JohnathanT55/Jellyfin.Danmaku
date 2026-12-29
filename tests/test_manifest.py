@@ -30,7 +30,7 @@ class ManifestTests(unittest.TestCase):
         self.preview = self.archive("0.4.1.0", targetAbi="10.11.0.0", dll=b"preview")
 
     def archive(self, version=release, extra=None, dll=b"fixture", **fields):
-        metadata = dict(guid=manifest.GUID, name="Danmaku", autoUpdate=True, targetAbi="12.0.0.0",
+        metadata = dict(guid=manifest.GUID, name="MakuFlow", autoUpdate=True, targetAbi="12.0.0.0",
                         description="在线弹幕", category="General", owner="Example", overview="弹幕",
                         assemblies=[manifest.DLL], version=version)
         metadata.update(fields)
@@ -55,6 +55,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.direct.read_bytes(), self.legacy.read_bytes())
         [plugin] = json.loads(self.direct.read_text(encoding="utf-8"))
         self.assertEqual(plugin["guid"], "6622d11b-15b9-4bef-aa3d-9f7bd500b62d")
+        self.assertEqual(plugin["name"], "MakuFlow")
         current, preview = plugin["versions"]
         for row, path, name, version, abi in [
             (current, archive, "Danmaku_0.4.1.1.zip", self.release, "12.0.0.0"),
@@ -71,8 +72,8 @@ class ManifestTests(unittest.TestCase):
                              f"{hashlib.sha256(blob).hexdigest()}  {name}\n".encode())
         self.assertEqual(len(list(self.out.iterdir())), 7)
         self.assertEqual(plugin["imageUrl"],
-                         f"https://github.com/{self.repo}/releases/download/v0.4.1/danmaku-rooftop.jpg")
-        self.assertEqual((self.out / "danmaku-rooftop.jpg").read_bytes(), manifest.COVER.read_bytes())
+                         f"https://github.com/{self.repo}/releases/download/v0.4.1/makuflow-rooftop.jpg")
+        self.assertEqual((self.out / "makuflow-rooftop.jpg").read_bytes(), manifest.COVER.read_bytes())
         self.assertTrue(all("imageUrl" not in row for row in plugin["versions"]))
 
     def test_migrate_primary_history_without_duplicate_version(self):
@@ -80,14 +81,41 @@ class ManifestTests(unittest.TestCase):
         original = [dict(version=v, targetAbi=abi, timestamp=self.instant, changelog="发布",
                          checksum="a" * 32, sourceUrl=f"https://github.com/{self.repo}/releases/download/v{v}/Danmaku_{v}.zip")
                     for v, abi in [("0.4.0.0", "12.0.0.0"), ("0.3.0.0", "12.4.0.0")]]
-        old = [dict(guid=manifest.GUID, name=manifest.NAME, versions=original)]
+        old = [dict(guid=manifest.GUID, name="Danmaku", versions=original)]
         previous.write_text(json.dumps(old), encoding="utf-8")
         [plugin] = self.publish(self.archive(), previous)
         self.assertEqual(plugin["versions"][2:], original)
+        self.assertEqual(plugin["name"], "MakuFlow")
         original[0]["targetAbi"] = "10.11.0.0"
         previous.write_text(json.dumps(old), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "Unexpected ABI"):
             self.publish(self.archive(), previous)
+
+    def test_repository_rename_preserves_builds_and_scopes_legacy_urls(self):
+        self.repo = "JohnathanT55/Jellyfin.Danmaku"
+        [old] = self.publish(self.archive())
+        new = "JohnathanT55/MakuFlow"
+        interim = self.root / "interim.json"
+        interim.write_text(json.dumps([old]).replace("Jellyfin.Danmaku", "LiuMuDanmaku"), encoding="utf-8")
+        self.assertEqual(manifest.history(interim, new), manifest.history(self.direct, new))
+        with self.assertRaisesRegex(ValueError, "Unexpected release URL"):
+            manifest.history(self.direct, "Other/MakuFlow")
+        self.repo = new
+        [plugin] = self.publish(self.archive("0.4.2.1"), self.direct,
+                                preview=self.archive("0.4.2.0", targetAbi="10.11.0.0"))
+        for row in old["versions"]:
+            row["sourceUrl"] = row["sourceUrl"].replace("Jellyfin.Danmaku", "MakuFlow")
+        self.assertEqual(plugin["versions"][2:], old["versions"])
+        self.assertEqual(len(manifest.history(self.direct, new)), 4)
+        for row, replacement in [(plugin["versions"][0], "JohnathanT55/Jellyfin.Danmaku"),
+                                 (plugin["versions"][1], "JohnathanT55/LiuMuDanmaku"),
+                                 (plugin["versions"][2], "Other/Jellyfin.Danmaku")]:
+            url = row["sourceUrl"]
+            row["sourceUrl"] = url.replace(new, replacement)
+            self.direct.write_text(json.dumps([plugin]), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Unexpected release URL"):
+                manifest.history(self.direct, new)
+            row["sourceUrl"] = url
 
     def test_numeric_sort_and_no_downgrade(self):
         for v, previous in [("0.9.0", None), ("0.10.0", self.legacy)]:
@@ -116,7 +144,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_reject_unusable_packages(self):
         for changes in ({"extra": "private.txt"}, {"dll": b""}, {"version": "1.2.3"}, {"version": "00.3.0.0"},
-                        {"guid": "other"}, {"name": "Danmu"}, {"autoUpdate": False}, {"autoUpdate": "true"},
+                        {"guid": "other"}, {"name": "Danmu"}, {"name": "Danmaku"}, {"autoUpdate": False}, {"autoUpdate": "true"},
                         {"targetAbi": "10.11.0.0"}, {"assemblies": ["other.dll"]}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 self.publish(self.archive(**changes))
@@ -129,7 +157,7 @@ class ManifestTests(unittest.TestCase):
         data = self.publish(archive)
         previous = self.root / "previous.json"
         row = data[0]["versions"][0]
-        for replacement in (dict(data[0], guid="other"), dict(data[0], versions=[row]), dict(data[0], versions=[row, row]),
+        for replacement in (dict(data[0], name="Other"), dict(data[0], guid="other"), dict(data[0], versions=[row]), dict(data[0], versions=[row, row]),
                             dict(data[0], versions=[dict(row, sourceUrl=row["sourceUrl"].replace("Example/", "Other/"))]),
                             dict(data[0], versions=[dict(row, sourceUrl=row["sourceUrl"] + "/../../other.zip")]),
                             dict(data[0], versions=[dict(row, targetAbi="12.4.0.0")]),

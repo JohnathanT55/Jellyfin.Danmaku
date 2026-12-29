@@ -28,9 +28,9 @@ def verify(directory, version, repo):
     primary = (directory / "manifest.json").read_bytes()
     check(primary == (directory / "manifest-10.11.json").read_bytes(), "Old subscription differs")
     [plugin] = json.loads(primary)
-    check(plugin["guid"] == "6622d11b-15b9-4bef-aa3d-9f7bd500b62d" and plugin["name"] == "Danmaku",
+    check(plugin["guid"] == "6622d11b-15b9-4bef-aa3d-9f7bd500b62d" and plugin["name"] == "MakuFlow",
           "Unexpected plugin identity")
-    cover = "danmaku-rooftop.jpg"
+    cover = "makuflow-rooftop.jpg"
     check(plugin.get("imageUrl") == f"https://github.com/{repo}/releases/download/v{version}/{cover}",
           "Incorrect catalog cover URL")
     check((directory / cover).read_bytes() == (Path(__file__).resolve().parents[1] / "docs/images" / cover).read_bytes(),

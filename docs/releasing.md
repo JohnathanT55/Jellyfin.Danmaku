@@ -9,7 +9,7 @@
 ```powershell
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$repo = 'JohnathanT55/Jellyfin.Danmaku'
+$repo = 'JohnathanT55/MakuFlow'
 [xml]$project = Get-Content ./src/Jellyfin.Plugin.Danmaku/Jellyfin.Plugin.Danmaku.csproj -Raw
 $v = $project.Project.PropertyGroup.ReleaseVersion
 $out = ".artifacts/release-$v"
@@ -22,7 +22,7 @@ $legacy = "Danmaku_10.11_$v.0.zip"
 
 ## 生成统一存储库
 
-只从上一稳定版读取 `manifest.json`。早期的两个 0.4.0.0 包版本号相同，统一清单保留原主清单的 12.x 记录，10.11 旧包仍可从原发布页下载。生成器同时写出内容相同的 `manifest-10.11.json` 供旧订阅使用。清单的 MD5 用于 Jellyfin 安装校验，另附 SHA-256 供手动核对。
+只从上一稳定版读取 `manifest.json`。发布脚本会把 v0.4.1 及更早版本的下载链接迁移到新仓库。请保留 GitHub 对两个旧仓库名 `Jellyfin.Danmaku` 和 `LiuMuDanmaku` 的重定向，已有订阅仍在使用它。早期的两个 0.4.0.0 包版本号相同，统一清单保留原主清单的 12.x 记录，10.11 旧包仍可从原发布页下载。生成器同时写出内容相同的 `manifest-10.11.json` 供旧订阅使用。清单的 MD5 用于 Jellyfin 安装校验，另附 SHA-256 供手动核对。
 
 ```powershell
 gh release download --repo $repo --pattern manifest.json --output .artifacts/previous.json --clobber
@@ -33,15 +33,15 @@ python tools/check_selection.py $out --version $v --repo $repo
 
 ## 发布
 
-插件目录的封面来自清单顶层的 `imageUrl`。生成器会将 `docs/images/danmaku-rooftop.jpg` 复制到发布目录，与 ZIP 一同上传。更换封面时使用新的文件名，并同步更新生成器、测试和发布命令，避免客户端沿用已缓存的同名图片。
+插件目录的封面来自清单顶层的 `imageUrl`。生成器会将 `docs/images/makuflow-rooftop.jpg` 复制到发布目录，与 ZIP 一同上传。更换封面时使用新的文件名，并同步更新生成器、测试和发布命令，避免客户端沿用已缓存的同名图片。
 
 核对工作区、提交和 GitHub Actions 结果。发布后不要替换同版本 ZIP。两个清单文件都要上传，以便已有订阅继续通过 `releases/latest/download/` 更新。
 
 ```powershell
 gh release create "v$v" --repo $repo --target (git rev-parse HEAD) --latest `
-    --title "Jellyfin 在线弹幕 $v" --notes-file $notes `
+    --title "流幕 MakuFlow $v" --notes-file $notes `
     "$out/$zip" "$out/$zip.sha256" "$out/$legacy" "$out/$legacy.sha256" `
-    "$out/danmaku-rooftop.jpg" "$out/manifest.json" "$out/manifest-10.11.json"
+    "$out/makuflow-rooftop.jpg" "$out/manifest.json" "$out/manifest-10.11.json"
 ```
 
 发布后用匿名请求核对两个订阅入口、ZIP 下载地址及摘要。按[实播验收](acceptance.md)检查插件安装、设置保留、权限及播放。
